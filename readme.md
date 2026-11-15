@@ -104,6 +104,10 @@ to run after it. These stay available for retrying a phase on its own:
 ./setup-rust.sh              # install the Rust toolchain
 ```
 
+Every project-clone run includes `eduuh/keyflow`, including Codespaces and runs
+without `--personal` or `--work`. It stays on the Windows filesystem on WSL and
+uses `~/projects/keyflow` elsewhere.
+
 Repos that aren't in `REGULAR_CLONE_REPOS` (see
 [`.bin/setup/regular-repos.zsh`](.bin/setup/regular-repos.zsh)) land in the bare +
 worktree layout (`~/projects/bare`, `~/projects/worktree`) so `wt` and `tat` pick

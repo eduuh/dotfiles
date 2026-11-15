@@ -1057,13 +1057,11 @@ clone_repos() {
             "git@github.com:eduuh/atlas.git"
         )
 
-        # Windows-side applications. WSL only — they are meaningless on a native
-        # Linux or mac box — but NOT behind --personal: this is the Windows half
-        # of the machine's own config, wanted on a work machine too.
+        # Windows-side configuration. WSL only, but NOT behind --personal:
+        # this is the machine's own config, wanted on a work machine too.
         if _is_wsl; then
             REPOSITORIES+=(
                 "https://github.com/eduuh/win-dot.git"
-                "https://github.com/eduuh/keyflow.git"
             )
         fi
 
@@ -1079,6 +1077,8 @@ clone_repos() {
             )
         fi
     fi
+
+    REPOSITORIES+=("https://github.com/eduuh/keyflow.git")
 
     # Collect failures from every background job for the WHOLE function, the sourced
     # work/personal hooks included — they run their own parallel `_clone_single_repo`
