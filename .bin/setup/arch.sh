@@ -148,7 +148,7 @@ install_arch_specific_packages() {
         man-db man-pages libsecret acpi d2 bat lua curl kanata 1password nordpass-bin surfshark-client gcc python
         bubblewrap socat strace shfmt
         podman icu krb5 openssl zlib
-        kdenlive obs-studio thunderbird claude-desktop
+        kdenlive obs-studio thunderbird claude-desktop google-chrome
         wl-clipboard xclip   # clipboard provider for nvim's unnamedplus
     )
 
@@ -173,6 +173,21 @@ install_arch_specific_packages() {
 
     install_nordpass_cli
     setup_surfshark_linux
+    set_default_browser_chrome
+}
+
+set_default_browser_chrome() {
+    command -v google-chrome-stable &> /dev/null || return 0
+    [[ "$(xdg-settings get default-web-browser 2> /dev/null)" == google-chrome.desktop ]] && return 0
+
+    # Omarchy routes links through its own launcher; its helper keeps that intact.
+    if command -v omarchy-default-browser &> /dev/null; then
+        [[ "$(omarchy-default-browser)" == chrome ]] && return 0
+        omarchy-default-browser chrome && return 0
+    elif xdg-settings set default-web-browser google-chrome.desktop; then
+        return 0
+    fi
+    track_failure "chrome" "Failed to set Chrome as the default browser"
 }
 
 setup_arch() {
