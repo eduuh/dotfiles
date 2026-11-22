@@ -145,7 +145,21 @@ setup_helium_browser() {
     command -v helium-browser &> /dev/null || return 1
     # Omarchy's desktop-specific handlers route through its browser launcher.
     # Set the underlying browser without replacing those routing entries.
-    env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser helium.desktop
+    env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser helium.desktop || return 1
+    xdg-mime default helium.desktop text/html || return 1
+    # omarchy-cmd-default-browser takes the entry listed after its router.
+    xdg-mime default omarchy-browser.desktop helium.desktop x-scheme-handler/http x-scheme-handler/https
+}
+
+remove_other_browsers() {
+    local browsers=(chromium firefox google-chrome brave-bin brave-origin-beta-bin microsoft-edge-stable-bin zen-browser-bin)
+    local installed=()
+    local browser
+    for browser in "${browsers[@]}"; do
+        pacman -Q "$browser" &> /dev/null && installed+=("$browser")
+    done
+    [[ ${#installed[@]} -eq 0 ]] && return 0
+    sudo pacman -Rns --noconfirm "${installed[@]}"
 }
 
 install_arch_specific_packages() {
@@ -180,6 +194,7 @@ install_arch_specific_packages() {
     install_nordpass_cli
     setup_surfshark_linux
     run_or_track "helium" setup_helium_browser
+    run_or_track "remove-other-browsers" remove_other_browsers
 }
 
 setup_arch() {

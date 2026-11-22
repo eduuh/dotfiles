@@ -115,7 +115,8 @@ On macOS, all Homebrew packages are managed via a [`Brewfile`](Brewfile).
 
 Arch setup installs `helium-browser-bin` and selects Helium as the default browser
 on every run. Omarchy's browser keybindings and link routing follow that default.
-Brave remains installed so bookmarks and settings can be imported before removing it.
+Helium is the only browser: setup uninstalls Chromium, Chrome, Firefox, Brave, Edge
+and Zen if they are present. Their profile folders under `~/.config` are kept.
 
 Launch settings are stowed from
 [`config/stow/helium/.config/helium-browser-flags.conf`](config/stow/helium/.config/helium-browser-flags.conf):
