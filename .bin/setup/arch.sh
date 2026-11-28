@@ -67,7 +67,9 @@ install_nordpass_cli() {
 
 setup_surfshark_linux() {
     if ! command -v surfshark &> /dev/null; then
-        track_failure "surfshark" "Surfshark binary not found — is the AUR package installed?"
+        # The package install above already tracked its own failure (often a network that
+        # blocks surfshark.com); don't report the same root cause twice.
+        echo "Surfshark not installed — skipping service setup."
         return 0
     fi
 
