@@ -169,6 +169,10 @@ main() {
         step_always blender-mcp desktop linux,mac bash "$SCRIPT_DIR/.bin/setup/blender.sh"
     fi
 
+    # After symlinks: needs ~/.config/keyflow/config.linux.json. Builds only; the root
+    # service install is a guarded manual step (see setup_keyflow_linux).
+    step_always keyflow desktop linux setup_keyflow_linux
+
     # Editor setup cannot depend on the detached, cached project-clone step.
     step_always nvim-config core all setup_nvim
 

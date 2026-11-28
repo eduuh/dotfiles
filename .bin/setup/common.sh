@@ -220,9 +220,23 @@ setup_repo() {
     fi
 
     echo "[$name] running install.sh $*…"
-    if ! run_app_installer "$wt_main/install.sh" "$@"; then
-        track_failure "$name" "install.sh failed"; return 1
+    if run_app_installer "$wt_main/install.sh" "$@"; then
+        return 0
     fi
+
+    # Opt-in source-build fallback: SETUP_REPO_BUILD_FALLBACK names a script in the repo
+    # (workspan: build.sh) that compiles the checkout and installs the result. Used when
+    # install.sh's prebuilt download is unavailable — no release published yet, a failed
+    # release run, or a platform the release skips.
+    local fallback="${SETUP_REPO_BUILD_FALLBACK:-}"
+    if [[ -n "$fallback" && -f "$wt_main/$fallback" ]]; then
+        echo "[$name] install.sh failed — falling back to building from source ($fallback $*)…"
+        if run_app_installer "$wt_main/$fallback" "$@"; then
+            return 0
+        fi
+        track_failure "$name" "install.sh and the $fallback source-build fallback both failed"; return 1
+    fi
+    track_failure "$name" "install.sh failed"; return 1
 }
 
 # Print all failures at the end
@@ -1370,18 +1384,56 @@ verify_workspan_release() {
     fi
 }
 
+# Keyflow (Linux): clone + build the remapper unattended. The root install that grabs the
+# keyboard is deliberately NOT automated — it changes input capture, so it stays a guarded,
+# attended step (~/.config/keyflow/install-linux.sh arms a rollback timer and only enables
+# the service once you confirm typing works). Kanata is not used on Linux.
+setup_keyflow_linux() {
+    local wt_main="$HOME/projects/worktree/keyflow/main"
+    local bin="$wt_main/builds/Linux-Release/release/bin/keyflow"
+
+    if [[ ! -d "$wt_main" ]]; then
+        local url="https://github.com/eduuh/keyflow.git"
+        if _is_private_eduuh_repo "$url"; then
+            _use_gh_personal_credentials || return 1
+        fi
+        url=$(_resolve_repo_remote "$url")
+        echo "[keyflow] cloning ($url)…"
+        "$_COMMON_DIR/../wt" clone "$url" || { track_failure "keyflow" "clone failed: $url"; return 1; }
+    fi
+
+    if [[ ! -x "$bin" ]]; then
+        echo "[keyflow] building release binary…"
+        if ! { cmake -S "$wt_main" -B "$wt_main/builds/Linux-Release" -DCMAKE_BUILD_TYPE=Release &&
+            cmake --build "$wt_main/builds/Linux-Release" --target keyflow --parallel "$(nproc)"; }; then
+            track_failure "keyflow" "build failed (needs cmake, pkg-config, libevdev)"; return 1
+        fi
+    fi
+    "$bin" --validate "$HOME/.config/keyflow/config.linux.json" || {
+        track_failure "keyflow" "config.linux.json failed validation"; return 1; }
+
+    if [[ -e /etc/systemd/system/keyflow.service ]]; then
+        echo "[keyflow] service installed ($(systemctl is-enabled keyflow.service 2>/dev/null), $(systemctl is-active keyflow.service 2>/dev/null))"
+    else
+        echo "[keyflow] built. Install the service (attended, guarded):"
+        echo "           sudo bash ~/.config/keyflow/install-linux.sh"
+    fi
+}
+
 setup_workspan() {
     # Workspan ships the workspace CLI + workspan-mcp server and (full install) owns the tmux
     # config: ~/.tmux.conf → workflow/tmux.conf plus ~/.config/bn/{repo,workspan}. It used to
     # be a submodule built by dotfiles; now it's an external setup repo — clone it and
     # run its own install.sh (see setup_repo). install.sh registers workspan-mcp for Claude
-    # Code + Copilot and DOWNLOADS the prebuilt release via authenticated `gh` — there is
-    # no build-from-source fallback, so this machine never needs a Rust toolchain to run
-    # Workspan. Releases are cut automatically: every merge to Workspan's main that passes CI is built
-    # for every platform and published as vX.Y.Z, so there is no tag to cut by hand.
+    # Code + Copilot and DOWNLOADS the prebuilt release via authenticated `gh`. Releases are
+    # cut automatically: every merge to Workspan's main that passes CI is built for every
+    # platform and published as vX.Y.Z. When no usable release exists (the release run
+    # failed, or nothing is published yet), setup_repo falls back to ./build.sh, which
+    # compiles the checkout with the rustup toolchain the rust step installed.
     # BN_BIN_DIR keeps the install off ~/.bin (stow-managed) → ~/.local/bin, first on
     # PATH. Codespaces get --core (no tmux layer).
     export BN_BIN_DIR="$APP_BIN_DIR"
+    local -x SETUP_REPO_BUILD_FALLBACK=build.sh
     if [[ "$CODESPACES" == "true" ]]; then
         setup_repo "https://github.com/eduuh/workspan.git" --core || return 1
     else
