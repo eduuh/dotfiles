@@ -193,7 +193,10 @@ it prints the public key to add by hand.
 
 `.zshenv` points `SSH_AUTH_SOCK` at the 1Password agent, so every `ssh` and
 `git` call, including agents' tool calls, asks 1Password before using a key.
-Shells you open over SSH keep their forwarded agent. To serve keys from
+Shells you open over SSH keep their forwarded agent. On Linux, setup also
+stows `~/.config/environment.d/10-1password-ssh-agent.conf`, so GUI apps and
+user services started at login use the agent too. Setup lists any of the
+app's settings that are still off. To serve keys from
 another vault, list it in `~/.config/1Password/ssh/agent.toml`.
 
 **Secrets for scripts and agents.** Store secrets in 1Password and reference
