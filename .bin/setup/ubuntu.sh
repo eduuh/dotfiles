@@ -198,6 +198,7 @@ install_docker() {
 setup_ubuntu() {
     install_neovim
     install_fzf
+    install_yq
 
     if [[ $CODESPACES != "true" ]]; then
         install_nvm
@@ -213,6 +214,7 @@ setup_ubuntu() {
 
 setup_codespace() {
     install_fzf
+    install_yq
     install_claude_code
     install_copilot_cli
     setup_python
