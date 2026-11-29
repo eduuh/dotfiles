@@ -1848,7 +1848,10 @@ setup_symlinks() {
 
     echo "Stowing dotfiles from $dotfiles_dir..."
     _prevent_stow_folding
-    _stow_with_backup "$dotfiles_dir" . "symlinks" --ignore='^config($|/)' || return 1
+    # AGENTS.md/CLAUDE.md are this repo's agent instructions. Stowed, they would land in ~
+    # and be loaded by every agent session under $HOME.
+    _stow_with_backup "$dotfiles_dir" . "symlinks" --ignore='^config($|/)' \
+        --ignore='^(AGENTS|CLAUDE)\.md$' || return 1
 
     setup_hyprland "$dotfiles_dir" || return 1
     setup_omarchy_shell
