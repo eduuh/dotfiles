@@ -117,6 +117,7 @@ install_arch_specific_packages() {
         kdenlive obs-studio thunderbird claude-desktop helium-browser-bin blender uv
         wl-clipboard xclip   # clipboard provider for nvim's unnamedplus
         displaylink          # ThinkPad Hybrid USB-C dock monitors (pulls evdi-dkms)
+        google-chrome
     )
 
     for pkg in "${arch_packages[@]}"; do
