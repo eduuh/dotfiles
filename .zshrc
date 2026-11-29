@@ -240,7 +240,7 @@ if command -v workspan >/dev/null 2>&1; then
 fi
 
 
-export KUBECONFIG=/Users/edd/projects/kube/kubeconfig.local
+[ -f "$HOME/projects/kube/kubeconfig.local" ] && export KUBECONFIG="$HOME/projects/kube/kubeconfig.local"
 
 [ -f "$HOME/.local/bin/env" ] && . "$HOME/.local/bin/env"
 export PATH="$HOME/.local/bin:$PATH"
