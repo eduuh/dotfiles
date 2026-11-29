@@ -1,3 +1,7 @@
+# Keep PATH and fpath free of duplicates: .zshenv, .zshrc, brew and cargo all prepend, and
+# nested shells inherit the result. zsh keeps the first occurrence of each entry.
+typeset -U path fpath
+
 # Ubuntu's /etc/zsh/zshrc runs a FULL `compinit` on every interactive shell —
 # ~330ms, before any of our config, and entirely wasted because .zshrc runs its
 # own cached `compinit -C` a moment later. The file documents this flag itself:
@@ -10,11 +14,10 @@ skip_global_compinit=1
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
 # User-local tools on PATH for ALL shells, not just interactive ones: bn + its workflow
-# scripts live in ~/.bn/bin (bn's self-contained home), fzf/zoxide/nvim in ~/.local/bin,
-# legacy helpers in ~/.bin. ~/.bn/bin goes first so the bn there wins over any stale copy.
+# scripts and fzf/zoxide/nvim live in ~/.local/bin, legacy helpers in ~/.bin.
 # Keeping this in .zshenv (not .zshrc) lets non-interactive `zsh -c` — e.g. tmux popups —
 # resolve them without paying the full interactive-shell startup cost.
-export PATH="$HOME/.bn/bin:$HOME/.bin:$HOME/.local/bin:$PATH"
+export PATH="$HOME/.bin:$HOME/.local/bin:$PATH"
 
 # SSH keys live in 1Password; its agent signs for them after an approval in the app. Set
 # for all shells so ssh, git and agents' tool calls reach it. A shell that came in over

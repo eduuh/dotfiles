@@ -1,5 +1,5 @@
-# Basic Path Setup — ~/.bn/bin (bn's self-contained home) first, then legacy ~/.bin
-export PATH="$HOME/.bn/bin:$HOME/.bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+# Basic Path Setup — legacy ~/.bin first
+export PATH="$HOME/.bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 
 # Homebrew Setup
 if [ -f "/opt/homebrew/bin/brew" ]; then
@@ -244,8 +244,6 @@ fi
 
 [ -f "$HOME/.local/bin/env" ] && . "$HOME/.local/bin/env"
 export PATH="$HOME/.local/bin:$PATH"
-
-# fzf is already sourced above (line ~81); sourcing it twice cost ~64ms for nothing.
 
 # Starship
 _zsh_cached_init starship starship starship init zsh
