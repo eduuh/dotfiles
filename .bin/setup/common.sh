@@ -1803,6 +1803,9 @@ setup_symlinks() {
     if command -v helium-browser &> /dev/null; then
         _stow_with_backup "$dotfiles_dir/config/stow" helium "helium" || return 1
     fi
+    if command -v google-chrome-stable &> /dev/null; then
+        _stow_with_backup "$dotfiles_dir/config/stow" google-chrome "google-chrome" || return 1
+    fi
     if command -v thunderbird &> /dev/null; then
         mkdir -p "$HOME/.config/autostart" || return 1
         _stow_with_backup "$dotfiles_dir/config/stow" thunderbird "thunderbird" || return 1
