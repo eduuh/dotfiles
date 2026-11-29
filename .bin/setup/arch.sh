@@ -84,6 +84,22 @@ setup_surfshark_linux() {
     fi
 }
 
+setup_displaylink_linux() {
+    if ! pacman -Qi displaylink &> /dev/null; then
+        echo "DisplayLink not installed — skipping service setup."
+        return 0
+    fi
+
+    if systemctl is-enabled --quiet displaylink.service &&
+        systemctl is-active --quiet displaylink.service; then
+        return 0
+    fi
+
+    if ! sudo systemctl enable --now displaylink.service; then
+        track_failure "displaylink" "Failed to enable the DisplayLink service"
+    fi
+}
+
 setup_helium_browser() {
     command -v helium-browser &> /dev/null || return 1
     # Omarchy's desktop-specific handlers route through its browser launcher.
@@ -100,6 +116,7 @@ install_arch_specific_packages() {
         podman icu krb5 openssl zlib
         kdenlive obs-studio thunderbird claude-desktop helium-browser-bin blender uv
         wl-clipboard xclip   # clipboard provider for nvim's unnamedplus
+        displaylink          # ThinkPad Hybrid USB-C dock monitors (pulls evdi-dkms)
     )
 
     for pkg in "${arch_packages[@]}"; do
@@ -123,6 +140,7 @@ install_arch_specific_packages() {
 
     install_nordpass_cli
     setup_surfshark_linux
+    setup_displaylink_linux
     run_or_track "helium" setup_helium_browser
 }
 
