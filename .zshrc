@@ -270,9 +270,11 @@ _osc133_preexec() { _osc133_running=1; print -n '\e]133;C\e\\' }
 add-zsh-hook precmd  _osc133_precmd
 add-zsh-hook preexec _osc133_preexec
 
-# fleet resource caps (added by copilot: tame per-lane build footprint)
-export CARGO_BUILD_JOBS=4
-export MAKEFLAGS="-j4"
+# fleet resource caps (added by copilot: tame per-lane build footprint). Defaults only:
+# ~/.zsh/*.zsh is sourced above, so a machine that wants a different cap sets it there
+# (or in the environment) and these leave it alone.
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
+export MAKEFLAGS="${MAKEFLAGS:--j4}"
 
 # Windows-filesystem repos: run Windows git, not WSL git.
 #
