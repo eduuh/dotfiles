@@ -16,6 +16,17 @@ skip_global_compinit=1
 # resolve them without paying the full interactive-shell startup cost.
 export PATH="$HOME/.bn/bin:$HOME/.bin:$HOME/.local/bin:$PATH"
 
+# SSH keys live in 1Password; its agent signs for them after an approval in the app. Set
+# for all shells so ssh, git and agents' tool calls reach it. A shell that came in over
+# ssh keeps its forwarded agent instead.
+if [ -z "${SSH_CONNECTION:-}" ] || [ -z "${SSH_AUTH_SOCK:-}" ]; then
+  for _op_sock in "$HOME/.1password/agent.sock" \
+      "$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"; do
+    [ -S "$_op_sock" ] && { export SSH_AUTH_SOCK="$_op_sock"; break; }
+  done
+  unset _op_sock
+fi
+
 # node, for the same reason and by the same rule. nvm only puts node on PATH for
 # shells that source nvm.sh, which non-interactive ones don't — so `zsh -c 'node -v'`
 # failed, and every cron job, build script and tmux popup needing node had to source
