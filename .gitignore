@@ -3,6 +3,10 @@
 .config/github-copilot/apps.json
 .config/github-copilot/versions.json
 
+# Workspan's installer drops its binaries (workspan, workspan-mcp, ~25MB together) and
+# helper scripts into ~/.bin, which is stowed from this repo. Installed artifacts, not tracked.
+/.bin/workspan*
+
 # bn cron systemd units. The source of truth is the bn repo (jobs/systemd/);
 # `jobs/systemd/install.sh` copies them here. Installed artifacts, not tracked.
 .config/systemd/user/bn-*.service
