@@ -71,7 +71,6 @@ install_fedora_packages() {
 setup_fedora() {
     install_neovim
     install_fzf
-    install_yq
     install_nvm
     install_lazygit
     install_claude_code

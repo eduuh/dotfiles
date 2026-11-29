@@ -144,6 +144,9 @@ main() {
     step rust               core wsl,linux,mac,termux install_rust
     step sccache            core wsl,linux,mac install_sccache
     step mold               core wsl,linux     install_mold
+    # Its own step, not part of platform-<distro>: that step is recorded, so a tool added
+    # inside it never reaches a machine that already ran setup. macOS gets yq from the Brewfile.
+    step yq                 core wsl,linux,codespace install_yq
     # Before the workspan step, deliberately: workspan creates ~/projects/branch-notes (its
     # state dir) the moment it first runs, and a directory that already exists is not a clone. step_always
     # because a machine that ran setup before this step existed must still pick it up.
