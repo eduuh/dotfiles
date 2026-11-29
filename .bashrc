@@ -150,5 +150,7 @@ if command -v sccache >/dev/null 2>&1; then
   # the everyday edit->test loop, so we don't.
 fi
 if command -v mold >/dev/null 2>&1; then
-  export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-fuse-ld=mold"
+  # Guarded: a shell started from another inherits RUSTFLAGS, and appending again
+  # changes cargo's fingerprint, forcing a full rebuild.
+  [[ $RUSTFLAGS == *fuse-ld=mold* ]] || export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-fuse-ld=mold"
 fi
