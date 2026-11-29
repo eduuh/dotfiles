@@ -1823,20 +1823,25 @@ setup_hyprland() {
     fi
 }
 
-# Omarchy shell plugins this setup keeps switched off. shell.json is not stowed: the omarchy
-# CLI rewrites it and it holds per-machine state (tray, pinned apps), so the setting is
-# applied through the CLI, which records it in shell.json's disabledPlugins[].
-OMARCHY_DISABLED_PLUGINS=(omarchy.dock)
-
+# Keep the Omarchy dock out of sight without breaking the app launcher. The launcher
+# (Super+Space, Super+Alt+Space) is the dock plugin's app grid, `omarchy-shell
+# omarchy.dock apps`, so disabling the plugin removes the launcher too. The dock bar only
+# shows on floating workspaces, which this config never creates (see hypr/dotfiles.lua);
+# autohide covers any that appear anyway. shell.json is not stowed, because the omarchy
+# CLI rewrites it and it holds per-machine state (tray, pinned apps), so both settings go
+# through the CLI.
 setup_omarchy_shell() {
     command -v omarchy &> /dev/null || return 0
-    local id
-    for id in "${OMARCHY_DISABLED_PLUGINS[@]}"; do
-        jq -e --arg id "$id" '(.disabledPlugins // []) | index($id)' \
-            "$HOME/.config/omarchy/shell.json" &> /dev/null && continue
-        omarchy plugin disable "$id" > /dev/null \
-            || track_failure "omarchy-shell" "Failed to disable $id"
-    done
+    local shell_json="$HOME/.config/omarchy/shell.json"
+    # Undo the earlier setup step that disabled the plugin and took the launcher with it.
+    if jq -e '(.disabledPlugins // []) | index("omarchy.dock")' "$shell_json" &> /dev/null; then
+        omarchy plugin enable omarchy.dock > /dev/null \
+            || track_failure "omarchy-shell" "Failed to re-enable omarchy.dock (app launcher)"
+    fi
+    if ! jq -e '.dock.autohide == true' "$shell_json" &> /dev/null; then
+        omarchy dock autohide on > /dev/null \
+            || track_failure "omarchy-shell" "Failed to turn on dock autohide"
+    fi
 }
 
 setup_symlinks() {
