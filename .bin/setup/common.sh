@@ -1102,6 +1102,41 @@ install_fzf() {
     echo "fzf $("$install_dir/fzf" --version) installed to $install_dir"
 }
 
+# yq (mikefarah, v4): the self-hosted Actions runner's shell jobs need it, and it is the
+# one runner tool the distro package lists did not already cover. Userspace binary, no
+# sudo, so it also works on immutable Fedora Atomic. Skips when the pinned version is
+# already in place, so re-running setup is a no-op.
+install_yq() {
+    local install_dir="$HOME/.local/bin" version="${YQ_VERSION:-}" arch
+    if [[ -z "$version" ]]; then
+        track_failure "yq" "YQ_VERSION is not set (versions.lock)"
+        return 1
+    fi
+    if [[ "$("$install_dir/yq" --version 2>/dev/null)" == *" version $version" ]]; then
+        echo "yq $version is already installed."
+        return 0
+    fi
+
+    case "$(uname -m)" in
+        x86_64)        arch=amd64 ;;
+        aarch64|arm64) arch=arm64 ;;
+        *) track_failure "yq" "No yq build for $(uname -m)"; return 1 ;;
+    esac
+
+    echo "Installing yq $version..."
+    mkdir -p "$install_dir"
+    local tmp
+    tmp=$(mktemp "$install_dir/.yq.XXXXXX") || { track_failure "yq" "mktemp failed"; return 1; }
+    if ! curl -fsSL "https://github.com/mikefarah/yq/releases/download/${version}/yq_linux_${arch}" -o "$tmp" \
+        || ! chmod +x "$tmp" || ! "$tmp" --version &> /dev/null; then
+        rm -f "$tmp"
+        track_failure "yq" "Failed to download yq $version"
+        return 1
+    fi
+    mv -f "$tmp" "$install_dir/yq"
+    echo "$("$install_dir/yq" --version) installed to $install_dir"
+}
+
 install_lazygit() {
     if command -v lazygit &> /dev/null; then
         echo "LazyGit is already installed."
