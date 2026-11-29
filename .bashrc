@@ -129,9 +129,10 @@ case ":$PATH:" in
 esac
 # pnpm end
 
-# fleet resource caps (added by copilot: tame per-lane build footprint)
-export CARGO_BUILD_JOBS=4
-export MAKEFLAGS="-j4"
+# fleet resource caps (added by copilot: tame per-lane build footprint). Defaults only,
+# so a value already in the environment wins.
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
+export MAKEFLAGS="${MAKEFLAGS:--j4}"
 
 # Rust build cache (added by copilot: cut rebuild time).
 # mold: much faster linker on every build/link (helps all worktrees + the
