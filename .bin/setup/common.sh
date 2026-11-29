@@ -930,15 +930,6 @@ ensure_branch_notes() {
     fi
 }
 
-# A clone run has a SHAPE: plain or --personal. Each clones a
-# different set, so they cannot share one "projects" marker — a machine set up
-# plain would then skip the clone forever and never pick up the repos a flag adds.
-_projects_step_name() {
-    local name=projects
-    [[ "$SETUP_PERSONAL" == "true" ]] && name="$name-personal"
-    echo "$name"
-}
-
 # A completed run also satisfies every smaller shape it contains.
 _projects_mark_done() {
     _step_mark_done projects
