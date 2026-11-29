@@ -160,6 +160,10 @@ native Wayland rendering, the system secret store, touchpad history gestures
 and overlay scrollbars. Edit that file to persist launch flags across machines.
 Browser profiles, cookies, passwords and history remain local and are not stowed.
 
+Google Chrome (`google-chrome`, AUR) is installed alongside it, with the same
+launch flags stowed from
+[`config/stow/google-chrome/.config/chrome-flags.conf`](config/stow/google-chrome/.config/chrome-flags.conf).
+
 ### Password managers and VPN on Arch
 
 Arch setup keeps 1Password installed and also installs `nordpass-bin` and
