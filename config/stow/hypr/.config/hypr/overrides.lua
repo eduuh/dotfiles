@@ -14,3 +14,8 @@ o.rebind("SUPER + U", "Focus on above window", hl.dsp.focus({ direction = "u" })
 o.rebind("SUPER + I", "Focus on right window", hl.dsp.focus({ direction = "r" }))
 o.rebind("SUPER + TAB", "Next workspace", hl.dsp.focus({ workspace = "m+1" }))
 o.rebind("SUPER + SHIFT + TAB", "Previous workspace", hl.dsp.focus({ workspace = "m-1" }))
+
+-- Cycle workspace layouts between tiling and scrolling only, never floating.
+local layout_toggle = [[sh -c '[ "$(omarchy-hyprland-workspace-layout-current)" = scrolling ] && exec omarchy-hyprland-workspace-layout-toggle back || exec omarchy-hyprland-workspace-layout-toggle']]
+o.rebind("SUPER + L", "Toggle workspace layout", layout_toggle)
+o.rebind("SUPER + ALT + L", "Toggle workspace layout", layout_toggle)
