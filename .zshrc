@@ -158,11 +158,6 @@ nvm() {
 # Load FZF
 [ -f "$HOME/.fzf.zsh" ] && source "$HOME/.fzf.zsh"
 
-# Load Lazy Load. Path was ~/projects/dotfiles, which stopped existing when this
-# repo moved to the bare+worktree layout — so this silently never loaded. ~/ is
-# the stow target, which is correct regardless of where the repo lives.
-[ -f "$HOME/.zsh_lazy_load" ] && source "$HOME/.zsh_lazy_load"
-
 # Private per-machine shell config, stowed as a DIRECTORY from personal-notes, so
 # anything dropped in ~/.zsh/ is picked up with no change here. Glob rather than
 # naming ws.zsh: work tool installers (agency) want a PATH line somewhere, and their
