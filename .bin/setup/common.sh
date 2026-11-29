@@ -1810,7 +1810,32 @@ setup_symlinks() {
         mkdir -p "$HOME/.config/autostart" || return 1
         _stow_with_backup "$dotfiles_dir/config/stow" thunderbird "thunderbird" || return 1
     fi
+    if [ -x /opt/1Password/1password ]; then
+        # A real directory, so stow links the file rather than folding the whole dir.
+        mkdir -p "$HOME/.config/environment.d" || return 1
+        _stow_with_backup "$dotfiles_dir/config/stow" 1password "1password" || return 1
+        check_1password_settings
+    fi
     cd "$dotfiles_dir" || return 1
+}
+
+# The 1Password app owns these settings and rewrites its settings file, so setup only
+# reports the ones still off; the app is where they get turned on.
+check_1password_settings() {
+    local settings="$HOME/.config/1Password/settings/settings.json" missing=()
+    if [ ! -f "$HOME/.config/autostart/com.onepassword.OnePassword.desktop" ]; then
+        missing+=("Settings > General > Start at login")
+    fi
+    if ! jq -e '."sshAgent.enabled" == true' "$settings" &> /dev/null; then
+        missing+=("Settings > Developer > Use the SSH agent")
+    fi
+    if ! jq -e '."developers.cliSharedLockState.enabled" == true' "$settings" &> /dev/null; then
+        missing+=("Settings > Developer > Integrate with 1Password CLI")
+    fi
+    [ ${#missing[@]} -eq 0 ] && return 0
+    echo "1Password: sign in to the app and turn on:"
+    printf '  - %s\n' "${missing[@]}"
+    echo "  then run gh-ssh-eduuh for the GitHub key and commit signing."
 }
 
 # stow is all-or-nothing: one target that already exists as a real file aborts the
