@@ -1788,6 +1788,22 @@ setup_hyprland() {
     fi
 }
 
+# Omarchy shell plugins this setup keeps switched off. shell.json is not stowed: the omarchy
+# CLI rewrites it and it holds per-machine state (tray, pinned apps), so the setting is
+# applied through the CLI, which records it in shell.json's disabledPlugins[].
+OMARCHY_DISABLED_PLUGINS=(omarchy.dock)
+
+setup_omarchy_shell() {
+    command -v omarchy &> /dev/null || return 0
+    local id
+    for id in "${OMARCHY_DISABLED_PLUGINS[@]}"; do
+        jq -e --arg id "$id" '(.disabledPlugins // []) | index($id)' \
+            "$HOME/.config/omarchy/shell.json" &> /dev/null && continue
+        omarchy plugin disable "$id" > /dev/null \
+            || track_failure "omarchy-shell" "Failed to disable $id"
+    done
+}
+
 setup_symlinks() {
     # dotfiles is a bare+worktree repo: stow always from the main worktree so the
     # $HOME symlinks stay stable no matter which worktree you're editing in. Fall
@@ -1800,6 +1816,7 @@ setup_symlinks() {
     _stow_with_backup "$dotfiles_dir" . "symlinks" --ignore='^config($|/)' || return 1
 
     setup_hyprland "$dotfiles_dir" || return 1
+    setup_omarchy_shell
     if command -v helium-browser &> /dev/null; then
         _stow_with_backup "$dotfiles_dir/config/stow" helium "helium" || return 1
     fi
