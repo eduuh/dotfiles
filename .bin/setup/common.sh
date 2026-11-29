@@ -1129,8 +1129,7 @@ install_yq() {
 }
 
 # Re-run support: bring the system's own packages up to date. Runs before the packages
-# step, so installs never resolve against a stale package database (a stale Arch database
-# is what made a mirror's moved files 404). Ubuntu, Debian and Termux already upgrade in
+# step, so installs resolve against a current package database. Ubuntu, Debian and Termux already upgrade in
 # their packages step. Omarchy goes through `omarchy update -y`, never bare pacman -Syu: it
 # also runs Omarchy's migrations, AUR and mise updates, and with -y it never prompts or
 # reboots (it prints a reminder when a reboot is due).
