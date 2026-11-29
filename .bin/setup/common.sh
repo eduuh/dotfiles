@@ -1137,8 +1137,125 @@ install_yq() {
     echo "$("$install_dir/yq" --version) installed to $install_dir"
 }
 
+# Re-run support: bring the system's own packages up to date. Runs before the packages
+# step, so installs never resolve against a stale package database (a stale Arch database
+# is what made a mirror's moved files 404). Ubuntu, Debian and Termux already upgrade in
+# their packages step. Omarchy goes through `omarchy update -y`, never bare pacman -Syu: it
+# also runs Omarchy's migrations, AUR and mise updates, and with -y it never prompts or
+# reboots (it prints a reminder when a reboot is due).
+upgrade_system_packages() {
+    local distro="$1"
+    case "$distro" in
+        arch)
+            if command -v omarchy &> /dev/null; then
+                echo "Upgrading the system with omarchy update..."
+                omarchy update -y \
+                    || track_failure "system-upgrade" "omarchy update failed (log: /tmp/omarchy-update.log)"
+            else
+                echo "Upgrading the system with pacman -Syu..."
+                sudo pacman -Syu --noconfirm || track_failure "system-upgrade" "pacman -Syu failed"
+            fi
+            ;;
+        fedora)
+            if [[ -f /run/ostree-booted ]]; then
+                echo "Staging an rpm-ostree upgrade (applies on the next reboot)..."
+                sudo rpm-ostree upgrade || track_failure "system-upgrade" "rpm-ostree upgrade failed"
+            else
+                echo "Upgrading the system with dnf..."
+                sudo dnf upgrade -y --refresh || track_failure "system-upgrade" "dnf upgrade failed"
+            fi
+            ;;
+        darwin)
+            echo "Upgrading Homebrew packages..."
+            { brew update && brew upgrade; } || track_failure "system-upgrade" "brew upgrade failed"
+            ;;
+        *)
+            echo "System packages on $distro are upgraded by the packages step."
+            ;;
+    esac
+}
+
+# Re-run support: keep the tools setup installed itself current. Pinned tools converge to
+# versions.lock, so bumping a pin upgrades every machine on its next run. Unpinned tools
+# run their own updater. Only copies setup put in place are touched (~/.local/bin,
+# /usr/local/bin, ~/.nvm, $PNPM_HOME, rustup). A tool that came from the OS package
+# manager or mise is left to upgrade_system_packages, so setup never plants a second copy.
+update_installed_tools() {
+    local bin="$HOME/.local/bin"
+
+    # Pinned, installed by setup's own release downloads.
+    if [[ -x "$bin/nvim" && -n "${NVIM_VERSION:-}" ]] \
+        && [[ "$("$bin/nvim" --version 2>/dev/null | head -1)" != "NVIM $NVIM_VERSION" ]]; then
+        install_neovim
+    fi
+    if [[ -x "$bin/fzf" && -n "${FZF_VERSION:-}" ]] \
+        && [[ "$("$bin/fzf" --version 2>/dev/null)" != "$FZF_VERSION "* ]]; then
+        install_fzf
+    fi
+    if [[ -x /usr/local/bin/lazygit && -n "${LAZYGIT_VERSION:-}" ]] \
+        && [[ "$(/usr/local/bin/lazygit --version 2>/dev/null)" != *"version=$LAZYGIT_VERSION,"* ]]; then
+        LAZYGIT_FORCE=1 install_lazygit
+    fi
+
+    # Rust: the default toolchain converges to RUST_TOOLCHAIN.
+    if command -v rustup &> /dev/null && [[ -n "${RUST_TOOLCHAIN:-}" ]] \
+        && [[ "$(rustup default 2>/dev/null)" != "$RUST_TOOLCHAIN"-* ]]; then
+        echo "Switching the default Rust toolchain to $RUST_TOOLCHAIN..."
+        { rustup toolchain install "$RUST_TOOLCHAIN" && rustup default "$RUST_TOOLCHAIN"; } \
+            || track_failure "rust" "Failed to switch to Rust $RUST_TOOLCHAIN"
+    fi
+
+    # nvm: re-running its installer at the pinned tag upgrades it in place.
+    local nvm_pkg="$HOME/.nvm/package.json"
+    if [[ -r "$nvm_pkg" && -n "${NVM_VERSION:-}" ]] \
+        && ! grep -q "\"version\": \"${NVM_VERSION#v}\"" "$nvm_pkg"; then
+        echo "Upgrading nvm to $NVM_VERSION..."
+        curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/${NVM_VERSION}/install.sh" \
+            | NVM_DIR="$HOME/.nvm" bash -s -- --no-use --silent \
+            || track_failure "nvm" "Failed to upgrade nvm to $NVM_VERSION"
+    fi
+
+    # pnpm, from the get.pnpm.io install.
+    local pnpm_home
+    case "$(uname -s)" in
+        Darwin) pnpm_home="$HOME/Library/pnpm" ;;
+        *)      pnpm_home="$HOME/.local/share/pnpm" ;;
+    esac
+    if [[ -x "$pnpm_home/pnpm" && -n "${PNPM_VERSION:-}" ]] \
+        && [[ "$("$pnpm_home/pnpm" --version 2>/dev/null)" != "$PNPM_VERSION" ]]; then
+        echo "Updating pnpm to $PNPM_VERSION..."
+        "$pnpm_home/pnpm" self-update "$PNPM_VERSION" \
+            || track_failure "pnpm" "Failed to update pnpm to $PNPM_VERSION"
+    fi
+
+    # Unpinned: each tool's own updater, for copies setup installed.
+    if [[ -x "$bin/claude" ]]; then
+        "$bin/claude" update || track_failure "claude-code" "claude update failed"
+    fi
+    if command -v npm &> /dev/null; then
+        local npm_bin
+        npm_bin="$(npm prefix -g 2>/dev/null)/bin"
+        if [[ -x "$npm_bin/copilot" ]]; then
+            npm install -g @github/copilot@latest \
+                || track_failure "copilot-cli" "Failed to update @github/copilot"
+        fi
+    fi
+    if [[ -x "$bin/zoxide" ]]; then
+        curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh | sh \
+            || track_failure "zoxide" "Failed to update zoxide"
+    fi
+    if [[ -x /usr/local/bin/starship ]]; then
+        curl -sS https://starship.rs/install.sh | sh -s -- -y \
+            || track_failure "starship" "Failed to update starship"
+    fi
+    if [[ -x /usr/local/bin/talosctl ]]; then
+        curl -sL https://talos.dev/install | sh || track_failure "talosctl" "Failed to update talosctl"
+    fi
+}
+
 install_lazygit() {
-    if command -v lazygit &> /dev/null; then
+    # LAZYGIT_FORCE=1: update_installed_tools replacing an outdated copy setup installed.
+    if [[ -z "${LAZYGIT_FORCE:-}" ]] && command -v lazygit &> /dev/null; then
         echo "LazyGit is already installed."
         return 0
     fi

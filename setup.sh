@@ -142,16 +142,19 @@ main() {
     # step <name> <min-profile> <targets> <cmd…> — profile/target filtered,
     # then idempotent + resumable. Records on success; failed steps resume.
     step rust               core wsl,linux,mac,termux install_rust
-    step sccache            core wsl,linux,mac install_sccache
-    step mold               core wsl,linux     install_mold
+    step_always sccache     core wsl,linux,mac install_sccache
+    step_always mold        core wsl,linux     install_mold
     # Its own step, not part of platform-<distro>: that step is recorded, so a tool added
     # inside it never reaches a machine that already ran setup. macOS gets yq from the Brewfile.
-    step yq                 core wsl,linux,codespace install_yq
+    step_always yq          core wsl,linux,codespace install_yq
     # Before the workspan step, deliberately: workspan creates ~/projects/branch-notes (its
     # state dir) the moment it first runs, and a directory that already exists is not a clone. step_always
     # because a machine that ran setup before this step existed must still pick it up.
     step_always branch-notes core all  ensure_branch_notes
     step workspan           core all   setup_workspan
+    # Re-runs keep the machine current: upgrade the system's own packages first, so the
+    # packages step below never installs against a stale package database.
+    step_always system-upgrade core all upgrade_system_packages "$distro"
     step_always "packages-$distro" core all install_platform_packages "$distro"
 
     # Stow is its own step, and it runs BEFORE platform setup. It used to be the last
@@ -167,6 +170,10 @@ main() {
     step_always symlinks    core all   setup_symlinks
 
     step "platform-$distro" core all   run_platform_setup "$distro"
+    # platform-<distro> is recorded, so its installs never run again. This brings what it
+    # (and the steps below) installed up to the versions.lock pins, or to the latest release
+    # for unpinned tools, on every run.
+    step_always tool-updates core all update_installed_tools
 
     if [[ "$distro" == "arch" || "$distro" == "darwin" ]]; then
         step_always blender-mcp desktop linux,mac bash "$SCRIPT_DIR/.bin/setup/blender.sh"
