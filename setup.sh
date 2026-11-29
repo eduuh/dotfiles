@@ -7,7 +7,9 @@ source "$SCRIPT_DIR/.bin/setup/common.sh"
 # --- flags ---
 #   --force          re-run every step
 #   --profile <tier> override the profile from the prep marker (core|dev|desktop)
-#   --personal       also clone the personal-only repos (listed in personal-notes)
+#   --personal       also clone the personal-only repos (listed in personal-notes), and
+#                    remember it: later runs on this machine act as --personal
+#   --no-personal    stop doing that on this machine
 #   --windows-admin  (WSL) also run win-dot's elevated run.ps1 — prompts for UAC
 #   --windows-keyboard (WSL) also install the Keyflow keyboard layout on Windows
 #   reset            clear recorded step state and exit
@@ -20,7 +22,8 @@ while [[ $# -gt 0 ]]; do
         --force)            SETUP_FORCE=true; shift ;;
         --profile)          SETUP_PROFILE_OVERRIDE="$2"; shift 2 ;;
         --profile=*)        SETUP_PROFILE_OVERRIDE="${1#*=}"; shift ;;
-        --personal)         SETUP_PERSONAL=true; shift ;;
+        --personal)         SETUP_PERSONAL=true; SETUP_PERSONAL_SET=remember; shift ;;
+        --no-personal)      SETUP_PERSONAL=false; SETUP_PERSONAL_SET=forget; shift ;;
         --windows-admin)    SETUP_WINDOWS_ADMIN=true; shift ;;
         --windows-keyboard) SETUP_WINDOWS_KEYBOARD=true; shift ;;
         reset)              reset_steps; exit 0 ;;
@@ -37,6 +40,16 @@ if [[ ! -f "$READY_MARKER" ]]; then
     exit 1
 fi
 source "$READY_MARKER"   # sets TARGET, PROFILE
+
+# A personal machine stays one. --personal is remembered in its own marker, not in
+# READY_MARKER, because prep.sh rewrites that file and would silently forget it. Without
+# this, every plain ./setup.sh skipped the personal repos (kube-homelab and the rest).
+PERSONAL_MARKER="$HOME/.local/state/dotfiles/personal"
+case "${SETUP_PERSONAL_SET:-}" in
+    remember) mkdir -p "${PERSONAL_MARKER:h}" && : > "$PERSONAL_MARKER" ;;
+    forget)   rm -f "$PERSONAL_MARKER" ;;
+    *)        [[ -f "$PERSONAL_MARKER" ]] && SETUP_PERSONAL=true ;;
+esac
 PROFILE="${SETUP_PROFILE_OVERRIDE:-$PROFILE}"   # --profile wins over the marker
 echo "Phase 2 · install   target=${TARGET:-?}  profile=${PROFILE:-?}"
 
@@ -61,13 +74,9 @@ _PROJECTS_LOG="${SETUP_STATE_DIR:-$HOME/.local/state/dotfiles}/projects-clone.lo
 _PROJECTS_WINDOW="workspan-clone"
 
 _projects_launch() {
-    # Plain and --personal runs clone different sets and need separate markers.
-    local step_name
-    step_name=$(_projects_step_name)
-    if [[ "$SETUP_FORCE" != "true" ]] && _step_is_done "$step_name"; then
-        echo "✓ [$step_name] already done — skipping"
-        return 0
-    fi
+    # Not skipped once done: a repo added to a clone list (dotfiles or personal-notes)
+    # must reach machines that already ran setup. Re-running is cheap and detached:
+    # existing bare repos are fetched and existing clones pulled, nothing is re-cloned.
     local runner="$SCRIPT_DIR/setup-projects.sh"
     local -a runner_cmd=("$runner")
     [[ "$SETUP_PERSONAL" == "true" ]] && runner_cmd+=(--personal)

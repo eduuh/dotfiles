@@ -62,7 +62,8 @@ of chaining into setup). Flags other than `--profile` are passed straight throug
 
 | Flag | Effect |
 |------|--------|
-| `--personal` | Also clone the personal-only repos (see [Private repo lists](#private-repo-lists)) |
+| `--personal` | Also clone the personal-only repos (see [Private repo lists](#private-repo-lists)), and remember it: later runs on this machine act as `--personal` |
+| `--no-personal` | Stop treating this machine as personal |
 | `--profile <core\|dev\|desktop>` | Override the profile recorded by `prep.sh` |
 | `--force` | Re-run every step, ignoring the cached done-file |
 | `--windows-admin` | *(WSL)* Also run win-dot's elevated `run.ps1` — raises a UAC prompt (see [The Windows side](#the-windows-side)) |
@@ -368,9 +369,12 @@ re-running a phase by hand:
 ```
 
 The flag enables `personal-notes/scripts/setup-personal-repos.sh` after
-personal-notes is on disk; a missing script is a no-op. The clone step records
-separate `projects` and `projects-personal` markers, so a machine set up plain
-still runs the clone the first time you add `--personal`.
+personal-notes is on disk; a missing script is a no-op. Once given, `--personal` is
+remembered in `~/.local/state/dotfiles/personal` (kept apart from prep's `ready`
+marker, which `prep.sh` rewrites), so a later plain `./setup.sh` still clones the
+personal repos; `--no-personal` clears it. The clone step runs on every setup run,
+detached, so a repo added to either list reaches machines that already ran setup:
+existing repos are only fetched or pulled.
 
 The script is sourced, so it has `_clone_single_repo`, `_is_wsl`,
 `detect_distro`, and the `REGULAR_CLONE_REPOS` / `WINDOWS_CLONE_REPOS` lists in
