@@ -46,3 +46,18 @@
 	pretty = oneline
 [log]
 	abbrevCommit = true
+
+# Defaults for a worktree-heavy, rebase-onto-main workflow. rebase.autoStash is left off
+# on purpose: the stash is shared across every worktree of a bare repo.
+[init]
+	defaultBranch = main
+[fetch]
+	prune = true          # drop remote-tracking refs for merged/deleted branches
+[push]
+	autoSetupRemote = true
+[rerere]
+	enabled = true        # remember conflict resolutions across repeated rebases
+[merge]
+	conflictstyle = zdiff3
+[diff]
+	algorithm = histogram

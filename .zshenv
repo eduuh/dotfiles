@@ -10,11 +10,10 @@ skip_global_compinit=1
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
 # User-local tools on PATH for ALL shells, not just interactive ones: bn + its workflow
-# scripts live in ~/.bn/bin (bn's self-contained home), fzf/zoxide/nvim in ~/.local/bin,
-# legacy helpers in ~/.bin. ~/.bn/bin goes first so the bn there wins over any stale copy.
+# scripts and fzf/zoxide/nvim live in ~/.local/bin, legacy helpers in ~/.bin.
 # Keeping this in .zshenv (not .zshrc) lets non-interactive `zsh -c` — e.g. tmux popups —
 # resolve them without paying the full interactive-shell startup cost.
-export PATH="$HOME/.bn/bin:$HOME/.bin:$HOME/.local/bin:$PATH"
+export PATH="$HOME/.bin:$HOME/.local/bin:$PATH"
 
 # SSH keys live in 1Password; its agent signs for them after an approval in the app. Set
 # for all shells so ssh, git and agents' tool calls reach it. A shell that came in over
@@ -73,3 +72,29 @@ if [ -z "${NVM_BIN:-}" ] && [ -r "$HOME/.nvm/alias/default" ]; then
   [ -n "$_node_bin" ] && export PATH="$_node_bin:$PATH"
   unset _node_alias _node_hops _node_bin _node_try
 fi
+
+# Lives in .zshenv, not .zshrc: cargo fingerprints RUSTFLAGS, so a value only interactive
+# shells set made every agent/tmux-popup build rebuild from scratch. Guarded because a nested
+# zsh inherits the export and appending again changes the fingerprint too.
+# Rust build cache (added by copilot: cut rebuild time).
+# mold: much faster linker on every build/link (helps all worktrees + the
+# edit->test loop). sccache: caches dependency compilation, so clean rebuilds
+# and target-wipe/CI-path rebuilds are ~8x faster (cross-worktree hits are
+# limited: sccache's Rust key includes dep paths, so a fresh worktree misses).
+# Guarded so these only activate where the tools are installed (portable no-op).
+if command -v sccache >/dev/null 2>&1; then
+  export RUSTC_WRAPPER=sccache
+  export SCCACHE_CACHE_SIZE=20G     # deps are large; default 10G evicts too often
+  # NB: leave CARGO_INCREMENTAL at default. cargo builds registry deps
+  # non-incrementally (so sccache caches them on clean/CI-path rebuilds),
+  # while your workspace crates keep fast incremental edits (sccache passes
+  # those through uncached). Forcing =0 would cache your crates too but slow
+  # the everyday edit->test loop, so we don't.
+fi
+if command -v mold >/dev/null 2>&1; then
+  [[ $RUSTFLAGS == *fuse-ld=mold* ]] || export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-fuse-ld=mold"
+fi
+
+# Drop duplicate PATH/fpath entries (first occurrence wins). Run last: -U only dedupes when it
+# is applied or on array (path=) edits; `export PATH=...` scalar assignments bypass it.
+typeset -U path fpath

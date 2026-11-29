@@ -1,5 +1,5 @@
-# Basic Path Setup — ~/.bn/bin (bn's self-contained home) first, then legacy ~/.bin
-export PATH="$HOME/.bn/bin:$HOME/.bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+# Basic Path Setup — legacy ~/.bin first
+export PATH="$HOME/.bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 
 # Homebrew Setup
 if [ -f "/opt/homebrew/bin/brew" ]; then
@@ -158,11 +158,6 @@ nvm() {
 # Load FZF
 [ -f "$HOME/.fzf.zsh" ] && source "$HOME/.fzf.zsh"
 
-# Load Lazy Load. Path was ~/projects/dotfiles, which stopped existing when this
-# repo moved to the bare+worktree layout — so this silently never loaded. ~/ is
-# the stow target, which is correct regardless of where the repo lives.
-[ -f "$HOME/.zsh_lazy_load" ] && source "$HOME/.zsh_lazy_load"
-
 # Private per-machine shell config, stowed as a DIRECTORY from personal-notes, so
 # anything dropped in ~/.zsh/ is picked up with no change here. Glob rather than
 # naming ws.zsh: work tool installers (agency) want a PATH line somewhere, and their
@@ -240,12 +235,10 @@ if command -v workspan >/dev/null 2>&1; then
 fi
 
 
-export KUBECONFIG=/Users/edd/projects/kube/kubeconfig.local
+[ -f "$HOME/projects/kube/kubeconfig.local" ] && export KUBECONFIG="$HOME/projects/kube/kubeconfig.local"
 
 [ -f "$HOME/.local/bin/env" ] && . "$HOME/.local/bin/env"
 export PATH="$HOME/.local/bin:$PATH"
-
-# fzf is already sourced above (line ~81); sourcing it twice cost ~64ms for nothing.
 
 # Starship
 _zsh_cached_init starship starship starship init zsh
@@ -280,25 +273,6 @@ add-zsh-hook preexec _osc133_preexec
 # fleet resource caps (added by copilot: tame per-lane build footprint)
 export CARGO_BUILD_JOBS=4
 export MAKEFLAGS="-j4"
-
-# Rust build cache (added by copilot: cut rebuild time).
-# mold: much faster linker on every build/link (helps all worktrees + the
-# edit->test loop). sccache: caches dependency compilation, so clean rebuilds
-# and target-wipe/CI-path rebuilds are ~8x faster (cross-worktree hits are
-# limited: sccache's Rust key includes dep paths, so a fresh worktree misses).
-# Guarded so these only activate where the tools are installed (portable no-op).
-if command -v sccache >/dev/null 2>&1; then
-  export RUSTC_WRAPPER=sccache
-  export SCCACHE_CACHE_SIZE=20G     # deps are large; default 10G evicts too often
-  # NB: leave CARGO_INCREMENTAL at default. cargo builds registry deps
-  # non-incrementally (so sccache caches them on clean/CI-path rebuilds),
-  # while your workspace crates keep fast incremental edits (sccache passes
-  # those through uncached). Forcing =0 would cache your crates too but slow
-  # the everyday edit->test loop, so we don't.
-fi
-if command -v mold >/dev/null 2>&1; then
-  export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-fuse-ld=mold"
-fi
 
 # Windows-filesystem repos: run Windows git, not WSL git.
 #
@@ -347,3 +321,6 @@ for _zsh_plugin in zsh-autosuggestions zsh-syntax-highlighting; do
   done
 done
 unset _zsh_plugin _zsh_dir
+
+# Same dedupe as the end of .zshenv, for the PATH edits made above.
+typeset -U path fpath
