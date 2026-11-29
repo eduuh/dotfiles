@@ -1,7 +1,3 @@
-# Keep PATH and fpath free of duplicates: .zshenv, .zshrc, brew and cargo all prepend, and
-# nested shells inherit the result. zsh keeps the first occurrence of each entry.
-typeset -U path fpath
-
 # Ubuntu's /etc/zsh/zshrc runs a FULL `compinit` on every interactive shell —
 # ~330ms, before any of our config, and entirely wasted because .zshrc runs its
 # own cached `compinit -C` a moment later. The file documents this flag itself:
@@ -98,3 +94,7 @@ fi
 if command -v mold >/dev/null 2>&1; then
   [[ $RUSTFLAGS == *fuse-ld=mold* ]] || export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-fuse-ld=mold"
 fi
+
+# Drop duplicate PATH/fpath entries (first occurrence wins). Run last: -U only dedupes when it
+# is applied or on array (path=) edits; `export PATH=...` scalar assignments bypass it.
+typeset -U path fpath

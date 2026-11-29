@@ -326,3 +326,6 @@ for _zsh_plugin in zsh-autosuggestions zsh-syntax-highlighting; do
   done
 done
 unset _zsh_plugin _zsh_dir
+
+# Same dedupe as the end of .zshenv, for the PATH edits made above.
+typeset -U path fpath
