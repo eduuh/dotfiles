@@ -44,27 +44,6 @@ install_common_packages_arch() {
     done
 }
 
-install_nordpass_cli() {
-    local install_dir="$HOME/.local/bin"
-    if [[ -x "$install_dir/np" ]]; then
-        echo "NordPass CLI is already installed."
-        return 0
-    fi
-
-    local installer
-    installer=$(mktemp) || {
-        track_failure "nordpass-cli" "Failed to create installer download"
-        return 0
-    }
-
-    # The official installer verifies its signed manifest and binary checksum.
-    if ! { curl --proto '=https' --tlsv1.2 -fsSL https://downloads.npass.app/cli/install.sh -o "$installer" &&
-        NORDPASS_CLI_INSTALL_DIR="$install_dir" bash "$installer"; }; then
-        track_failure "nordpass-cli" "Failed to install NordPass CLI"
-    fi
-    rm -f -- "$installer"
-}
-
 setup_surfshark_linux() {
     if ! command -v surfshark &> /dev/null; then
         # The package install above already tracked its own failure (often a network that
@@ -111,7 +90,7 @@ install_arch_specific_packages() {
     echo "Installing Arch-specific packages..."
 
     local arch_packages=(
-        man-db man-pages libsecret acpi d2 bat lua curl 1password nordpass-bin surfshark-client gcc python
+        man-db man-pages libsecret acpi d2 bat lua curl 1password 1password-cli surfshark-client gcc python
         bubblewrap socat strace shfmt
         podman icu krb5 openssl zlib
         kdenlive obs-studio thunderbird claude-desktop helium-browser-bin blender uv
@@ -139,7 +118,6 @@ install_arch_specific_packages() {
         fi
     done
 
-    install_nordpass_cli
     setup_surfshark_linux
     setup_displaylink_linux
     run_or_track "helium" setup_helium_browser

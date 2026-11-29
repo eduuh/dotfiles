@@ -164,21 +164,58 @@ Google Chrome (`google-chrome`, AUR) is installed alongside it, with the same
 launch flags stowed from
 [`config/stow/google-chrome/.config/chrome-flags.conf`](config/stow/google-chrome/.config/chrome-flags.conf).
 
-### Password managers and VPN on Arch
+### 1Password: SSH keys, commit signing and secrets
 
-Arch setup keeps 1Password installed and also installs `nordpass-bin` and
-`surfshark-client` from the AUR. The NordPass CLI (`np`) comes from
-[NordPass's official installer](https://downloads.npass.app/cli/install.sh) and
-lives in `~/.local/bin`.
+1Password holds the SSH keys, signs commits and serves secrets to scripts and
+agents. Setup installs the app and the `op` CLI (`1password` and
+`1password-cli` on Arch, the casks on macOS). In the app, turn on
+**Settings > Developer > Use the SSH agent** and **Integrate with 1Password
+CLI**, then run:
 
-Every setup run checks for the CLI and enables and starts `surfsharkd2.service`
-if needed, even when the platform setup step was already completed. Setup
-doesn't sign you in or configure a VPN connection.
+```bash
+gh-ssh-eduuh
+```
 
-Open NordPass and Surfshark to sign in. For CLI access, run `np signin` followed
-by `np unlock`. Import 1Password items through NordPass settings and verify
-them before removing 1Password. Export files are unencrypted; delete them after
-the import. VPN connection, auto-connect and kill switch choices stay manual.
+It creates the `GitHub eduuh` SSH key item in your Personal (or Private)
+vault the first time, and reuses it on every later machine. The private key
+never leaves 1Password. The script writes only per-machine files:
+
+- `~/.ssh/config`: a `github-eduuh` host that uses the 1Password agent
+- `~/.config/bn/gitconfig-ssh`: rewrites `github.com/eduuh/` remotes to that host
+- `~/.config/bn/gitconfig-signing`: signs commits and tags with
+  `op-ssh-sign`. Turn it off on a machine with `commit.gpgsign = false` in
+  `~/.gitconfig-local`.
+
+When `gh` is signed in as eduuh, the script also adds the key to GitHub as an
+authentication key and a signing key. Adding the signing key needs
+`gh auth refresh -h github.com -s admin:ssh_signing_key` once. Otherwise
+it prints the public key to add by hand.
+
+`.zshenv` points `SSH_AUTH_SOCK` at the 1Password agent, so every `ssh` and
+`git` call, including agents' tool calls, asks 1Password before using a key.
+Shells you open over SSH keep their forwarded agent. To serve keys from
+another vault, list it in `~/.config/1Password/ssh/agent.toml`.
+
+**Secrets for scripts and agents.** Store secrets in 1Password and reference
+them as `op://<vault>/<item>/<field>`, not as values in env files:
+
+```bash
+op read "op://Personal/OpenAI/credential"             # one value
+op run --env-file=.env.op -- npm run dev              # .env.op: KEY=op://Personal/OpenAI/credential
+```
+
+`op run` resolves the references, passes them to the command only, and masks
+them in its output. Each first use in a session asks for approval in the app,
+so agents can't read secrets without you knowing. For cron jobs or headless
+machines with no app, use a
+[service account](https://developer.1password.com/docs/service-accounts/)
+scoped to one vault and set `OP_SERVICE_ACCOUNT_TOKEN`.
+
+### VPN on Arch
+
+Arch setup installs `surfshark-client` from the AUR. Every setup run enables
+and starts `surfsharkd2.service` if needed. Open Surfshark to sign in.
+VPN connection, auto-connect and kill switch choices stay manual.
 
 ### Email notifications on Linux
 
@@ -353,7 +390,7 @@ wait
 - **`tat`** — Tmux session picker (provided by the [`workspan`](https://github.com/eduuh/workspan) repo, installed via its `install.sh`)
 - **`wt`** — Git worktree manager for bare repos (`wt clone`, `wt add`, `wt list`, `wt remove`)
 - **`workspan`** (`ws`) — Task, worktree and agent manager; also owns the tmux config (an external setup repo, no longer a submodule)
-- **`ssh-export`** — Copy SSH key setup script to clipboard for bootstrapping new environments
+- **`gh-ssh-eduuh`** — Set up the 1Password-held SSH key for GitHub auth and commit signing
 - **Tmux** (`Ctrl+Space` prefix) — keybinding reference now lives in the workspan repo: [`config/workflow/docs/tmux.md`](https://github.com/eduuh/workspan/blob/main/config/workflow/docs/tmux.md)
 
 ## Codespaces
