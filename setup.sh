@@ -101,8 +101,14 @@ _projects_launch() {
         return 0
     fi
 
-    tmux new-window -d -t "$target" -n "$_PROJECTS_WINDOW" "${(j: :)${(q)runner_cmd}}"
-    echo "→ [projects] cloning in tmux window '$_PROJECTS_WINDOW' (session '$target') — setup won't wait."
+    # (@q), not (q): inside double quotes (q) quotes the JOINED array, so
+    # `setup-projects.sh --personal` became one word naming a file that does not exist
+    # and every --personal clone window died at once. Logged like the nohup path above:
+    # the window closes when the clone exits, and without a log that failure was silent.
+    mkdir -p "$(dirname "$_PROJECTS_LOG")"
+    tmux new-window -d -t "$target" -n "$_PROJECTS_WINDOW" \
+        "${(j: :)${(@q)runner_cmd}} 2>&1 | tee ${(q)_PROJECTS_LOG}"
+    echo "→ [projects] cloning in tmux window '$_PROJECTS_WINDOW' (session '$target', log: $_PROJECTS_LOG) — setup won't wait."
 }
 
 # Platform PACKAGE installation for $1 — ALWAYS run (idempotent) so re-running
