@@ -25,6 +25,12 @@
 [bn]
 	tunnelGithubUser = eduuh
 
+# Commit and tag signing with the 1Password-held SSH key. .bin/gh-ssh-eduuh writes this
+# per-machine file (op-ssh-sign's path differs per OS); absent means unsigned. It comes
+# before ~/.gitconfig-local so a work machine can turn signing back off there.
+[include]
+	path = ~/.config/bn/gitconfig-signing
+
 # Machine-specific config: other credential helpers, internal hosts,
 # per-machine paths. Kept out of this public repo — the file is stowed from the
 # private notes repo, and git silently ignores the include when it is absent.

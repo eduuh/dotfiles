@@ -1,52 +1,108 @@
 #!/bin/zsh
-# gh-ssh-eduuh - give the personal GitHub account (eduuh) its own SSH key.
+# gh-ssh-eduuh - the personal GitHub account's (eduuh) SSH key, kept in 1Password.
 #
-# A GitHub SSH key belongs to exactly one account, and ~/.ssh/id_ed25519 may already
-# sit on the work account. So eduuh gets a second key, reached through the host alias
-# `github-eduuh`; git rewrites https://github.com/eduuh/ to it. No gh token or keyring
-# is involved, so it works with a locked keyring and in parallel agents.
+# The private key is generated inside 1Password and never touches disk: 1Password's SSH
+# agent signs for it, after an approval in the app. The same item serves every machine,
+# so a new machine needs this script, not a key copy. One key does both jobs:
+#   - auth:    ssh/git to the host alias `github-eduuh`; git rewrites github.com/eduuh/ to it
+#   - signing: git signs commits and tags through op-ssh-sign
 #
-# Idempotent. Writes only per-machine files: ~/.ssh/config and ~/.config/bn/gitconfig-ssh
-# (which ~/.gitconfig includes; git ignores it when absent).
+# ~/.ssh/id_ed25519 may sit on the work account, so eduuh's key is picked out of the agent
+# by its public half (IdentityFile *.pub + IdentitiesOnly).
+#
+# Idempotent. Writes only per-machine files: ~/.ssh/config, ~/.ssh/id_ed25519_eduuh.pub,
+# ~/.ssh/allowed_signers and the two ~/.config/bn/gitconfig-* includes (git ignores them
+# when absent, so a machine without 1Password stays unsigned and on https).
+#
+# Needs the 1Password app with Settings > Developer > "Use the SSH agent" and
+# "Integrate with 1Password CLI" turned on.
 set -eu
 
 ACCOUNT="eduuh"
+EMAIL="31909722+eduuh@users.noreply.github.com"
 ALIAS="github-eduuh"
-KEY="$HOME/.ssh/id_ed25519_eduuh"
+TITLE="GitHub eduuh"
+PUB="$HOME/.ssh/id_ed25519_eduuh.pub"
 SSH_CONFIG="$HOME/.ssh/config"
+ALLOWED_SIGNERS="$HOME/.ssh/allowed_signers"
 GIT_INCLUDE="$HOME/.config/bn/gitconfig-ssh"
+SIGN_INCLUDE="$HOME/.config/bn/gitconfig-signing"
 MARK_BEGIN="# >>> github-eduuh >>>"
 MARK_END="# <<< github-eduuh <<<"
 
+if [ "$(uname)" = Darwin ]; then
+  SOCK="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+  SIGNER="/Applications/1Password.app/Contents/MacOS/op-ssh-sign"
+else
+  SOCK="$HOME/.1password/agent.sock"
+  SIGNER="/opt/1Password/op-ssh-sign"
+fi
+
+die() { echo "$*" >&2; exit 1; }
+
+command -v op >/dev/null || die "op (1Password CLI) is not installed."
+op vault list >/dev/null 2>&1 ||
+  die "op can't reach 1Password. In the app: Settings > Developer > Integrate with 1Password CLI."
+[ -S "$SOCK" ] || die "No 1Password SSH agent at $SOCK. In the app: Settings > Developer > Use the SSH agent."
+[ -x "$SIGNER" ] || die "op-ssh-sign not found at $SIGNER."
+
+# The agent serves keys from the Personal/Private/Employee vault unless
+# ~/.config/1Password/ssh/agent.toml says otherwise; OP_SSH_VAULT picks another.
+VAULT="${OP_SSH_VAULT:-$(op vault list --format=json | jq -r '.[].name' |
+  grep -xE 'Personal|Private|Employee' | head -1)}"
+[ -n "$VAULT" ] || die "No Personal/Private vault found; set OP_SSH_VAULT."
+
+if ! op item get "$TITLE" --vault "$VAULT" >/dev/null 2>&1; then
+  op item create --category=ssh --title="$TITLE" --vault="$VAULT" --ssh-generate-key=ed25519 >/dev/null
+  echo "generated '$TITLE' in 1Password vault $VAULT"
+fi
+
 mkdir -p "$HOME/.ssh" "$HOME/.config/bn"
 chmod 700 "$HOME/.ssh"
+op read "op://$VAULT/$TITLE/public key" > "$PUB"
+chmod 644 "$PUB"
+KEY=$(cut -d' ' -f1,2 "$PUB")
 
-if [ ! -f "$KEY" ]; then
-  ssh-keygen -t ed25519 -C "31909722+eduuh@users.noreply.github.com" -f "$KEY" -N "" >/dev/null
-  echo "generated $KEY"
-fi
+SSH_AUTH_SOCK="$SOCK" ssh-add -L 2>/dev/null | grep -qF "$KEY" ||
+  die "1Password's agent doesn't offer '$TITLE'. Unlock 1Password; if it still doesn't, add vault $VAULT to ~/.config/1Password/ssh/agent.toml."
 
+# (Re)write the alias block at the top: ssh uses the first match per option. IdentityAgent
+# pins it to 1Password even for programs that never saw SSH_AUTH_SOCK.
 touch "$SSH_CONFIG"; chmod 600 "$SSH_CONFIG"
-if ! grep -qF "$MARK_BEGIN" "$SSH_CONFIG"; then
-  # Match the Host block must come before broader ones; ssh uses first match per option.
-  tmp=$(mktemp)
-  {
-    echo "$MARK_BEGIN"
-    echo "Host $ALIAS"
-    echo "  HostName github.com"
-    echo "  User git"
-    echo "  IdentityFile $KEY"
-    echo "  IdentitiesOnly yes"
-    echo "$MARK_END"
-    echo
-    cat "$SSH_CONFIG"
-  } > "$tmp"
-  cat "$tmp" > "$SSH_CONFIG"; rm -f "$tmp"
-  echo "added Host $ALIAS to $SSH_CONFIG"
+tmp=$(mktemp)
+{
+  echo "$MARK_BEGIN"
+  echo "Host $ALIAS"
+  echo "  HostName github.com"
+  echo "  User git"
+  echo "  IdentityAgent \"$SOCK\""
+  echo "  IdentityFile $PUB"
+  echo "  IdentitiesOnly yes"
+  echo "$MARK_END"
+  echo
+  awk -v b="$MARK_BEGIN" -v e="$MARK_END" '
+    $0 == b { skip = 1; next }
+    skip { if ($0 == e) { skip = 0; gap = 1 } next }
+    gap && $0 == "" { gap = 0; next }
+    { gap = 0; print }' "$SSH_CONFIG"
+} > "$tmp"
+cat "$tmp" > "$SSH_CONFIG"; rm -f "$tmp"
+
+greeting() {
+  ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -T "git@$ALIAS" 2>&1 |
+    sed -n 's/^Hi \([^!]*\)!.*/\1/p' || true
+}
+
+# gh adds the keys when it is signed in as eduuh; otherwise they are added by hand.
+gh_is_account() { command -v gh >/dev/null && [ "$(gh api user -q .login 2>/dev/null)" = "$ACCOUNT" ]; }
+
+who=$(greeting)
+if [ "$who" != "$ACCOUNT" ] && gh_is_account &&
+   gh ssh-key add "$PUB" --type authentication --title "1Password: $TITLE" >/dev/null 2>&1; then
+  echo "added the auth key to github.com/$ACCOUNT"
+  who=$(greeting)
 fi
 
-who=$(ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -T "git@$ALIAS" 2>&1 \
-        | sed -n 's/^Hi \([^!]*\)!.*/\1/p' || true)
 if [ "$who" = "$ACCOUNT" ]; then
   # Written only once the key works, so an unregistered key never breaks https git.
   cat > "$GIT_INCLUDE" <<EOF
@@ -57,9 +113,36 @@ EOF
   echo "OK: $ALIAS authenticates as $ACCOUNT"
 else
   rm -f "$GIT_INCLUDE"
-  echo "Key not on $ACCOUNT yet (ssh says: '${who:-no greeting}'). Add this public key at"
-  echo "  https://github.com/settings/ssh/new   (signed in as $ACCOUNT), then re-run:"
-  echo
-  cat "$KEY.pub"
-  exit 1
+  echo "Auth key not on $ACCOUNT yet (ssh says: '${who:-no greeting}'). Add it at"
+  echo "  https://github.com/settings/ssh/new  (Key type: Authentication), then re-run:"
+  echo; cat "$PUB"; echo
+fi
+
+# Commit signing. Local signing works whether or not GitHub knows the key; GitHub needs
+# it as a *signing* key to show commits as Verified.
+grep -qxF "$EMAIL namespaces=\"git\" $KEY" "$ALLOWED_SIGNERS" 2>/dev/null ||
+  echo "$EMAIL namespaces=\"git\" $KEY" >> "$ALLOWED_SIGNERS"
+cat > "$SIGN_INCLUDE" <<EOF
+[user]
+	signingkey = key::$KEY
+[gpg]
+	format = ssh
+[gpg "ssh"]
+	program = $SIGNER
+	allowedSignersFile = $ALLOWED_SIGNERS
+[commit]
+	gpgsign = true
+[tag]
+	gpgsign = true
+EOF
+echo "OK: git signs commits and tags with '$TITLE'"
+
+if gh_is_account && gh api user/ssh_signing_keys --jq '.[].key' 2>/dev/null | grep -qxF "$KEY"; then
+  :
+elif gh_is_account && gh ssh-key add "$PUB" --type signing --title "1Password: $TITLE" >/dev/null 2>&1; then
+  echo "added the signing key to github.com/$ACCOUNT"
+else
+  echo "Signing key not on GitHub yet, so commits won't show Verified. Either run"
+  echo "  gh auth refresh -h github.com -s admin:ssh_signing_key && gh-ssh-eduuh"
+  echo "or add $PUB at https://github.com/settings/ssh/new (Key type: Signing)."
 fi
