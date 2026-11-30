@@ -95,6 +95,8 @@ install_arch_specific_packages() {
         podman icu krb5 openssl zlib
         kdenlive obs-studio thunderbird claude-desktop helium-browser-bin blender uv
         winbox               # MikroTik RouterOS GUI configurator (native WinBox 4)
+        sops age             # encrypted secrets in the homelab repo
+        kubectl talosctl fluxcd  # Talos cluster + Flux GitOps
         wl-clipboard xclip   # clipboard provider for nvim's unnamedplus
         displaylink          # ThinkPad Hybrid USB-C dock monitors (pulls evdi-dkms)
         google-chrome
