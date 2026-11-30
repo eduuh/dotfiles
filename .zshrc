@@ -158,6 +158,10 @@ nvm() {
 # Load FZF
 [ -f "$HOME/.fzf.zsh" ] && source "$HOME/.fzf.zsh"
 
+# 1Password shell plugins (`op plugin init <cli>`, e.g. wrangler): aliases that inject
+# the CLI's credentials from 1Password at run time.
+[ -f "$HOME/.config/op/plugins.sh" ] && source "$HOME/.config/op/plugins.sh"
+
 # Private per-machine shell config, stowed as a DIRECTORY from personal-notes, so
 # anything dropped in ~/.zsh/ is picked up with no change here. Glob rather than
 # naming ws.zsh: work tool installers (agency) want a PATH line somewhere, and their

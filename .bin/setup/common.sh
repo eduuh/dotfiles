@@ -1229,6 +1229,10 @@ update_installed_tools() {
             npm install -g @github/copilot@latest \
                 || track_failure "copilot-cli" "Failed to update @github/copilot"
         fi
+        if [[ -x "$npm_bin/wrangler" ]]; then
+            npm install -g wrangler@latest \
+                || track_failure "wrangler" "Failed to update wrangler"
+        fi
     fi
     if [[ -x "$bin/zoxide" ]]; then
         curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh | sh \
@@ -1357,6 +1361,21 @@ install_copilot_cli() {
     if ! npm install -g @github/copilot; then
         track_failure "copilot-cli" "Failed to install @github/copilot"
     fi
+}
+
+# Cloudflare Workers CLI. Its credentials come from the 1Password shell plugin
+# (`op plugin init wrangler`, sourced from ~/.config/op/plugins.sh in .zshrc).
+install_wrangler() {
+    if command -v wrangler &> /dev/null; then
+        echo "wrangler is already installed."
+        return 0
+    fi
+    if ! command -v npm &> /dev/null; then
+        track_failure "wrangler" "npm not on PATH — cannot install wrangler"
+        return 0
+    fi
+    echo "Installing wrangler..."
+    npm install -g wrangler || track_failure "wrangler" "Failed to install wrangler"
 }
 
 install_rust() {
