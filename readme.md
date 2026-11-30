@@ -62,7 +62,7 @@ of chaining into setup). Flags other than `--profile` are passed straight throug
 
 | Flag | Effect |
 |------|--------|
-| `--personal` | Also clone the personal-only repos (see [Private repo lists](#private-repo-lists)), and remember it: later runs on this machine act as `--personal` |
+| `--personal` | Also clone the public personal repos, and remember it: later runs on this machine act as `--personal`. The private list runs regardless (see [Private repo lists](#private-repo-lists)) |
 | `--no-personal` | Stop treating this machine as personal |
 | `--profile <core\|dev\|desktop>` | Override the profile recorded by `prep.sh` |
 | `--force` | Re-run every step, ignoring the cached done-file |
@@ -358,21 +358,22 @@ world is named here, a private one never is. So this repo's clone list holds the
 toolchain plus the public personal projects, while private repo names, URLs and
 the per-machine rules for them live in `personal-notes`.
 
-Personal project repos are opt-in regardless of where they're listed:
+`personal-notes/scripts/setup-personal-repos.sh` runs on **every** setup, with or
+without `--personal`, once personal-notes is on disk; a missing script is a no-op. The
+public personal projects listed here are opt-in:
 
 Pass them to the one-command install and they reach every phase. These forms are for
 re-running a phase by hand:
 
 ```bash
-./setup.sh --personal            # personal-only repos
+./setup.sh --personal            # public personal repos too
 ./setup-projects.sh --personal   # repos only (standalone; setup.sh forwards the flag)
 ```
 
-The flag enables `personal-notes/scripts/setup-personal-repos.sh` after
-personal-notes is on disk; a missing script is a no-op. Once given, `--personal` is
+Once given, `--personal` is
 remembered in `~/.local/state/dotfiles/personal` (kept apart from prep's `ready`
 marker, which `prep.sh` rewrites), so a later plain `./setup.sh` still clones the
-personal repos; `--no-personal` clears it. The clone step runs on every setup run,
+public personal repos; `--no-personal` clears it. The clone step runs on every setup run,
 detached, so a repo added to either list reaches machines that already ran setup:
 existing repos are only fetched or pulled.
 

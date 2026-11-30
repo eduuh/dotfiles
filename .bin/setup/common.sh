@@ -997,12 +997,11 @@ clone_repos() {
     echo "All repository clones finished."
 
     # ensure_personal_notes runs synchronously before this function. Its private
-    # repo hook is opt-in and can provision notes through setup_branch_notes_repo.
-    if [[ "$SETUP_PERSONAL" == "true" ]]; then
-        _run_personal_setup_from_personal_notes
-    else
-        echo "· personal repos skipped (no --personal)"
-    fi
+    # repo hook runs on EVERY machine, not only under --personal: gating it left
+    # private repos missing wherever the flag was never given. --personal now only
+    # adds the public personal repos above. A machine without access to a private
+    # repo reports that clone as a failure.
+    _run_personal_setup_from_personal_notes
 
     SETUP_FAILURES_FILE=""
     _drain_failures "$failures_file"
