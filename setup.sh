@@ -7,8 +7,9 @@ source "$SCRIPT_DIR/.bin/setup/common.sh"
 # --- flags ---
 #   --force          re-run every step
 #   --profile <tier> override the profile from the prep marker (core|dev|desktop)
-#   --personal       also clone the personal-only repos (listed in personal-notes), and
-#                    remember it: later runs on this machine act as --personal
+#   --personal       also clone the public personal repos, and remember it: later runs
+#                    on this machine act as --personal. The private repos listed in
+#                    personal-notes are cloned on every run, with or without it.
 #   --no-personal    stop doing that on this machine
 #   --windows-admin  (WSL) also run win-dot's elevated run.ps1 — prompts for UAC
 #   --windows-keyboard (WSL) also install the Keyflow keyboard layout on Windows
