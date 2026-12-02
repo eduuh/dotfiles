@@ -969,7 +969,7 @@ clone_repos() {
         fi
 
         # Personal PROJECT repos that are themselves public — nothing to hide, so
-        # the names stay here. They sit behind --personal like the private ones.
+        # the names stay here. They sit behind --personal; the private ones don't.
         # Private repos live in personal-notes' scripts/setup-personal-repos.sh instead,
         # so their names and URLs never appear in a public repo.
         if [[ "$SETUP_PERSONAL" == "true" ]]; then
