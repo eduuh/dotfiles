@@ -129,7 +129,7 @@ say "  ${#units[@]} workspan systemd user unit(s)"
 say "  ${#bak[@]} stow/setup backup file(s) (*.bak-*)"
 command -v gh >/dev/null && gh auth status >/dev/null 2>&1 && {
     say "  GitHub CLI logins (gh auth logout)"
-    [[ "$REVOKE_KEY" == true ]] && say "  this machine's SSH keys on GitHub (matched by ~/.ssh/*.pub)"
+    [[ "$REVOKE_KEY" == true ]] && say "  this machine's SSH keys on GitHub (keys whose private file is in ~/.ssh)"
 }
 
 if [[ "$YES" != true ]]; then
@@ -152,10 +152,11 @@ pkill -u "$USER" -x workspan 2>/dev/null
 if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
     hr "GitHub"
     if [[ "$REVOKE_KEY" == true ]]; then
-        # Keys GitHub knows whose public half is on this machine. Keys that only live
-        # in the 1Password agent are not touched: they belong to the vault, not here.
+        # Keys GitHub knows whose private half is stored on this machine. A lone .pub
+        # is a vault key served by the 1Password agent (gh-ssh-eduuh writes it so ssh
+        # can pick the identity); every machine shares it, so it is never revoked here.
         for pub in "$HOME"/.ssh/*.pub; do
-            [[ -f "$pub" ]] || continue
+            [[ -f "$pub" && -f "${pub%.pub}" ]] || continue
             key=$(awk '{print $2}' "$pub")
             gh api user/keys --paginate -q ".[] | select(.key | contains(\"$key\")) | .id" 2>/dev/null |
                 while read -r id; do
