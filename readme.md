@@ -393,6 +393,21 @@ done
 wait
 ```
 
+## Reset
+
+`reset.sh` (Linux only) removes your data and credentials from a machine before you hand it
+back. It deletes `~/projects`, the stowed symlinks, Workspan state and timers, ssh/gpg keys,
+gh and cloud CLI logins, browser profiles, shell history and the XDG user folders. The OS and
+installed packages stay.
+
+```bash
+./reset.sh                 # dry run: refuses on unpushed work, lists what would go
+./reset.sh --yes           # delete (type the hostname to confirm)
+./reset.sh --yes --force   # delete even with unpushed work
+```
+
+It also deletes this machine's SSH key from GitHub (`--keep-github-key` to skip).
+
 ## Key Tools
 
 - **`tat`** — Tmux session picker (provided by the [`workspan`](https://github.com/eduuh/workspan) repo, installed via its `install.sh`)
