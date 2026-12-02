@@ -79,6 +79,23 @@ setup_displaylink_linux() {
     fi
 }
 
+setup_tailscale_linux() {
+    if ! pacman -Qi tailscale &> /dev/null; then
+        echo "Tailscale not installed — skipping service setup."
+        return 0
+    fi
+
+    if systemctl is-enabled --quiet tailscaled.service &&
+        systemctl is-active --quiet tailscaled.service; then
+        return 0
+    fi
+
+    # Login stays manual: `sudo tailscale up` once per machine.
+    if ! sudo systemctl enable --now tailscaled.service; then
+        track_failure "tailscale" "Failed to enable the tailscaled service"
+    fi
+}
+
 setup_helium_browser() {
     command -v helium-browser &> /dev/null || return 1
     # Omarchy's desktop-specific handlers route through its browser launcher.
@@ -94,6 +111,7 @@ install_arch_specific_packages() {
         bubblewrap socat strace shfmt
         podman icu krb5 openssl zlib
         kdenlive obs-studio thunderbird claude-desktop helium-browser-bin blender uv
+        tailscale            # mesh VPN (tailscaled enabled below; `sudo tailscale up` to log in)
         winbox               # MikroTik RouterOS GUI configurator (native WinBox 4)
         wl-clipboard xclip   # clipboard provider for nvim's unnamedplus
         displaylink          # ThinkPad Hybrid USB-C dock monitors (pulls evdi-dkms)
@@ -121,6 +139,7 @@ install_arch_specific_packages() {
 
     setup_surfshark_linux
     setup_displaylink_linux
+    setup_tailscale_linux
     run_or_track "helium" setup_helium_browser
 }
 
