@@ -9,7 +9,7 @@ skip_global_compinit=1
 
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
-# User-local tools on PATH for ALL shells, not just interactive ones: bn + its workflow
+# User-local tools on PATH for ALL shells, not just interactive ones: workspan + its workflow
 # scripts and fzf/zoxide/nvim live in ~/.local/bin, legacy helpers in ~/.bin.
 # Keeping this in .zshenv (not .zshrc) lets non-interactive `zsh -c` — e.g. tmux popups —
 # resolve them without paying the full interactive-shell startup cost.
