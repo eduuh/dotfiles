@@ -160,7 +160,15 @@
         "F": "KP_4",
         "G": "KP_5",
         "H": "KP_6",
-        "J": "KP_7"
+        "J": "KP_7",
+        "_comment2": "App keys via numpad relay; Hyprland binds SUPER + these",
+        "Enter": "KP_Enter",
+        "C": "KP_8",
+        "N": "KP_9",
+        "Comma": "KP_0",
+        "P": "KP_Minus",
+        "Y": "KP_Plus",
+        "W": "KP_Asterisk"
       }
     },
     {
