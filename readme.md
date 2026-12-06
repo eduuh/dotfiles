@@ -435,11 +435,10 @@ Setup auto-detects Codespaces (`$CODESPACES=true`) and adjusts:
 | Keyboard | Keyflow (Linux/Windows), Kanata and Karabiner (macOS) |
 
 Linux uses `keyflow.service` with an explicitly selected keyboard. Setup clones and
-builds Keyflow; the root install is one attended, guarded command —
-`sudo bash ~/.config/keyflow/install-linux.sh` — which arms a rollback timer and
-enables the service only after you confirm typing works. The Linux layout
-(`.config/keyflow/config.linux.json`) keeps Enter as Enter. Dotfiles setup no
-longer installs or reactivates Kanata on Linux.
+builds Keyflow. The keyboard layout lives only in the keyflow repo
+(`src/config.json`); install and deploy it from there (`scripts/linux/install.py`,
+`scripts/linux/deploy-config.py`). Dotfiles setup no longer installs or reactivates
+Kanata on Linux.
 The `keyflow` wrapper manages an existing service; it does not install one or
 grant broad input-device access. macOS keeps its Kanata layout and setup.
 

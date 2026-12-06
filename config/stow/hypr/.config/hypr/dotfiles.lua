@@ -21,3 +21,14 @@ require("default.hypr.toggles")
 
 -- Personal settings win over Omarchy defaults, theme and saved toggles.
 require("hypr.overrides")
+
+-- Per-machine settings: hypr/machines/<hostname>.lua, when it exists, runs last.
+local hostname_file = io.open("/etc/hostname", "r")
+local host = hostname_file and hostname_file:read("l")
+if hostname_file then hostname_file:close() end
+local machine_file = host and os.getenv("HOME") .. "/.config/hypr/machines/" .. host .. ".lua"
+local machine = machine_file and io.open(machine_file, "r")
+if machine then
+  machine:close()
+  dofile(machine_file)
+end

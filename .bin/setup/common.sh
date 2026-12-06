@@ -1525,10 +1525,10 @@ verify_workspan_release() {
     fi
 }
 
-# Keyflow (Linux): clone + build the remapper unattended. The root install that grabs the
-# keyboard is deliberately NOT automated — it changes input capture, so it stays a guarded,
-# attended step (~/.config/keyflow/install-linux.sh arms a rollback timer and only enables
-# the service once you confirm typing works). Kanata is not used on Linux.
+# Keyflow (Linux): clone + build the remapper unattended. The keyboard layout lives only in
+# the keyflow repo (src/config.json). The root install that grabs the keyboard is
+# deliberately NOT automated — it changes input capture, so it stays an attended step run
+# from the keyflow repo. Kanata is not used on Linux.
 setup_keyflow_linux() {
     local wt_main="$HOME/projects/worktree/keyflow/main"
     local bin="$wt_main/builds/Linux-Release/release/bin/keyflow"
@@ -1550,14 +1550,15 @@ setup_keyflow_linux() {
             track_failure "keyflow" "build failed (needs cmake, pkg-config, libevdev)"; return 1
         fi
     fi
-    "$bin" --validate "$HOME/.config/keyflow/config.linux.json" || {
-        track_failure "keyflow" "config.linux.json failed validation"; return 1; }
+    "$bin" --validate "$wt_main/src/config.json" || {
+        track_failure "keyflow" "src/config.json failed validation"; return 1; }
 
     if [[ -e /etc/systemd/system/keyflow.service ]]; then
         echo "[keyflow] service installed ($(systemctl is-enabled keyflow.service 2>/dev/null), $(systemctl is-active keyflow.service 2>/dev/null))"
+        echo "[keyflow] layout changes: cd $wt_main && python3 -I scripts/linux/deploy-config.py"
     else
-        echo "[keyflow] built. Install the service (attended, guarded):"
-        echo "           sudo bash ~/.config/keyflow/install-linux.sh"
+        echo "[keyflow] built. Install the service (attended), see $wt_main/docs/LINUX_SERVICE.md:"
+        echo "           cd $wt_main && sudo python3 -I scripts/linux/install.py --binary $bin --config src/config.json --device /dev/input/by-path/<keyboard>-event-kbd"
     fi
 }
 
