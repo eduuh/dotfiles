@@ -19,6 +19,14 @@ o.rebind("SUPER + I", "Focus on right window", hl.dsp.focus({ direction = "r" })
 o.rebind("SUPER + TAB", "Next workspace", hl.dsp.focus({ workspace = "m+1" }))
 o.rebind("SUPER + SHIFT + TAB", "Previous workspace", hl.dsp.focus({ workspace = "m-1" }))
 
+-- Direct app keys: focus the app's window when it is open, launch it when not.
+-- Spotify (SUPER+SHIFT+M) and Obsidian (SUPER+SHIFT+O) already do this by default.
+o.rebind("SUPER + RETURN", "Terminal (kitty)", [[uwsm-app -- kitty --directory="$(omarchy-cmd-terminal-cwd)"]])
+o.rebind("SUPER + ALT + RETURN", "Focus or launch tmux", [[omarchy-launch-or-focus kitty "uwsm-app -- kitty -e sh -c 'tmux attach || tmux new -s Work'"]])
+o.rebind("SUPER + B", "Focus or launch browser", [[sh -c 'b=$(omarchy-cmd-default-browser); exec omarchy-launch-or-focus "${b%.desktop}" omarchy-launch-browser']])
+o.rebind("SUPER + SHIFT + E", "Focus or launch Thunderbird", "omarchy-launch-or-focus thunderbird")
+o.rebind("SUPER + SHIFT + N", "Focus or launch editor", { tui = "nvim", focus = true })
+
 -- Cycle workspace layouts between tiling and scrolling only, never floating.
 local layout_toggle = [[sh -c '[ "$(omarchy-hyprland-workspace-layout-current)" = scrolling ] && exec omarchy-hyprland-workspace-layout-toggle back || exec omarchy-hyprland-workspace-layout-toggle']]
 o.rebind("SUPER + L", "Toggle workspace layout", layout_toggle)
