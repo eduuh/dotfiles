@@ -8,7 +8,7 @@
     "LeftShift": "LeftCtrl",
     "LeftCtrl": "LeftCtrl",
     "RightShift": "RightCtrl",
-    "Enter": "Enter",
+    "Enter": "RightShift",
     "RightCtrl": "PrintScreen",
     "_comment2": "Colemak-DH Top Row",
     "E": "F",
@@ -47,92 +47,93 @@
     "Backspace": "Backspace",
     "Tab": "Tab",
     "Delete": "Delete",
-    "Escape": "Escape"
+    "Escape": "Escape",
+    "PrintScreen": "LeftWin"
   },
   "noModCombos": [
     {
       "key": "Grave",
       "output": "Slash",
       "shift": true,
-      "description": "` \u2192 ?"
+      "description": "` → ?"
     },
     {
       "key": "1",
       "output": "1",
       "shift": true,
-      "description": "1 \u2192 !"
+      "description": "1 → !"
     },
     {
       "key": "2",
       "output": "LeftBracket",
       "shift": false,
-      "description": "2 \u2192 ["
+      "description": "2 → ["
     },
     {
       "key": "3",
       "output": "RightBracket",
       "shift": false,
-      "description": "3 \u2192 ]"
+      "description": "3 → ]"
     },
     {
       "key": "4",
       "output": "Apostrophe",
       "shift": true,
-      "description": "4 \u2192 \""
+      "description": "4 → \""
     },
     {
       "key": "5",
       "output": "LeftBracket",
       "shift": true,
-      "description": "5 \u2192 {"
+      "description": "5 → {"
     },
     {
       "key": "6",
       "output": "RightBracket",
       "shift": true,
-      "description": "6 \u2192 }"
+      "description": "6 → }"
     },
     {
       "key": "7",
       "output": "8",
       "shift": true,
-      "description": "7 \u2192 *"
+      "description": "7 → *"
     },
     {
       "key": "8",
       "output": "Slash",
       "shift": false,
-      "description": "8 \u2192 /"
+      "description": "8 → /"
     },
     {
       "key": "9",
       "output": "Apostrophe",
       "shift": false,
-      "description": "9 \u2192 '"
+      "description": "9 → '"
     },
     {
       "key": "0",
       "output": "0",
       "shift": true,
-      "description": "0 \u2192 )"
+      "description": "0 → )"
     },
     {
       "key": "Minus",
       "output": "9",
       "shift": true,
-      "description": "- \u2192 ("
+      "description": "- → ("
     },
     {
       "key": "Equals",
       "output": "Backslash",
       "shift": false,
-      "description": "= \u2192 \\"
+      "description": "= → \\"
     },
     {
       "key": "RightBracket",
       "output": "Semicolon",
       "shift": true,
-      "description": "] \u2192 :"
+      "description": "] → :"
     },
     {
       "key": "Tab",
@@ -145,7 +146,7 @@
     {
       "key": "LeftWin",
       "modifierName": "WIN_MOD",
-      "blockOutput": true
+      "blockOutput": false
     }
   ],
   "layers": [
@@ -153,7 +154,7 @@
       "name": "Win Layer",
       "trigger": "WIN_MOD",
       "mappings": {
-        "_comment": "Home row A-L \u2192 workspaces 1-9 via numpad relay",
+        "_comment": "Home row A-L → workspaces 1-9 via numpad relay",
         "A": "KP_1",
         "S": "KP_2",
         "D": "KP_3",
@@ -175,9 +176,10 @@
       "trigger": "LALT",
       "mappings": {
         "_comment": "Passthrough Shift and Ctrl on this layer",
-        "Enter": "Enter",
+        "Enter": "RightShift",
         "LeftShift": "LeftCtrl",
         "RightShift": "RightCtrl",
+        "LeftCtrl": "LeftCtrl",
         "9": "7",
         "0": "8",
         "Minus": "9",
@@ -222,9 +224,10 @@
       "trigger": "RALT",
       "mappings": {
         "_comment": "Passthrough Shift and Ctrl on this layer",
-        "Enter": "Enter",
+        "Enter": "RightShift",
         "LeftShift": "LeftCtrl",
         "RightShift": "RightCtrl",
+        "LeftCtrl": "LeftCtrl",
         "K": "Left",
         "L": "Down",
         "Semicolon": "Right",
