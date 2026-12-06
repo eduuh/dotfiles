@@ -29,7 +29,6 @@ o.bind("SUPER + code:80", "Focus or launch browser", browser)                   
 o.bind("SUPER + code:81", "Focus or launch tmux", tmux)                           -- N → KP_9
 o.bind("SUPER + code:90", "Focus or launch Thunderbird", "omarchy-launch-or-focus thunderbird") -- , → KP_0
 o.bind("SUPER + code:82", "Focus or launch Spotify", { omarchy = "spotify" })   -- P → KP_Minus
-o.bind("SUPER + code:86", "Focus or launch Obsidian", { launch = "obsidian", focus = "^obsidian$" }) -- Y → KP_Plus
 o.bind("SUPER + code:63", "Focus or launch editor", { tui = "nvim", focus = true }) -- W → KP_Asterisk
 
 -- Cycle workspace layouts between tiling and scrolling only, never floating.
