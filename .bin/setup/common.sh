@@ -2005,6 +2005,40 @@ check_1password_settings() {
     echo "  then run gh-ssh-eduuh for the GitHub key and commit signing."
 }
 
+# ~/.ssh/config is per machine (gh-ssh-eduuh writes it), so the shared settings live in
+# config.d and are pulled in by an Include. It goes at the end behind `Match all`:
+# gh-ssh-eduuh prepends a Host block, and an Include under a Host applies only to that host.
+setup_ssh_multiplex() {
+    local dotfiles_dir=~/projects/worktree/dotfiles/main
+    [ -d "$dotfiles_dir" ] || dotfiles_dir=~/projects/dotfiles
+    local cfg="$HOME/.ssh/config"
+
+    mkdir -p "$HOME/.ssh/config.d" "$HOME/.ssh/cm" || return 1
+    chmod 700 "$HOME/.ssh" "$HOME/.ssh/cm" || return 1
+    _stow_with_backup "$dotfiles_dir/config/stow" ssh "ssh-multiplex" || return 1
+
+    touch "$cfg" && chmod 600 "$cfg" || return 1
+    grep -qxF 'Include config.d/*' "$cfg" && return 0
+    printf '\nMatch all\nInclude config.d/*\n' >> "$cfg"
+}
+
+# One sudo approval (a 1Password prompt via bn-askpass) covers every terminal for an hour,
+# rather than ~5 minutes in a single tty. visudo checks the file first: a broken sudoers
+# file locks sudo out.
+setup_sudo_timestamp() {
+    local dest=/etc/sudoers.d/10-timestamp tmp
+    tmp=$(mktemp) || return 1
+    printf 'Defaults timestamp_type=global\nDefaults timestamp_timeout=60\n' > "$tmp"
+    if sudo cmp -s "$tmp" "$dest"; then rm -f "$tmp"; return 0; fi
+    if ! visudo -cf "$tmp" > /dev/null; then
+        rm -f "$tmp"; track_failure "sudo-timestamp" "visudo rejected $dest"; return 1
+    fi
+    sudo install -m 0440 -o 0 -g 0 "$tmp" "$dest"
+    local rc=$?
+    rm -f "$tmp"
+    return $rc
+}
+
 # stow is all-or-nothing: one target that already exists as a real file aborts the
 # entire tree. On a fresh machine that is routinely a stub some tool wrote before
 # setup ran (Claude Code drops a {"theme":"dark"} ~/.claude/settings.json). Back the

@@ -184,6 +184,9 @@ main() {
     # is idempotent and cheap, so re-running costs nothing. Needs `stow` itself, which
     # the packages step above installs.
     step_always symlinks    core all   setup_symlinks
+    # Fewer 1Password prompts: reuse ssh connections, and share the sudo timestamp across ttys.
+    step_always ssh-multiplex  core all            setup_ssh_multiplex
+    step_always sudo-timestamp core wsl,linux,mac  setup_sudo_timestamp
 
     step "platform-$distro" core all   run_platform_setup "$distro"
     # platform-<distro> is recorded, so its installs never run again. This brings what it
