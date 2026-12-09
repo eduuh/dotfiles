@@ -85,13 +85,23 @@ setup_tailscale_linux() {
         return 0
     fi
 
-    if systemctl is-enabled --quiet tailscaled.service &&
-        systemctl is-active --quiet tailscaled.service; then
-        return 0
+    if ! { systemctl is-enabled --quiet tailscaled.service &&
+        systemctl is-active --quiet tailscaled.service; }; then
+        if ! sudo systemctl enable --now tailscaled.service; then
+            track_failure "tailscale" "Failed to enable the tailscaled service"
+            return 0
+        fi
     fi
 
-    if ! sudo systemctl enable --now tailscaled.service; then
-        track_failure "tailscale" "Failed to enable the tailscaled service"
+    # Tailscale SSH: other tailnet machines log in with tailnet identity, no keys.
+    # The pref only sticks once logged in (`tailscale up`), so skip until then.
+    if ! tailscale status --json 2>/dev/null | grep -q '"BackendState": "Running"'; then
+        echo "Tailscale not logged in — run 'omarchy install service tailscale'; skipping SSH."
+        return 0
+    fi
+    tailscale debug prefs 2>/dev/null | grep -q '"RunSSH": true' && return 0
+    if ! sudo tailscale set --ssh; then
+        track_failure "tailscale" "Failed to enable Tailscale SSH"
     fi
 }
 
