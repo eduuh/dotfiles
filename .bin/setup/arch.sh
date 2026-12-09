@@ -79,6 +79,32 @@ setup_displaylink_linux() {
     fi
 }
 
+setup_tailscale_linux() {
+    if ! command -v tailscale &> /dev/null; then
+        echo "Tailscale not installed — skipping service setup."
+        return 0
+    fi
+
+    if ! { systemctl is-enabled --quiet tailscaled.service &&
+        systemctl is-active --quiet tailscaled.service; }; then
+        if ! sudo systemctl enable --now tailscaled.service; then
+            track_failure "tailscale" "Failed to enable the tailscaled service"
+            return 0
+        fi
+    fi
+
+    # Tailscale SSH: other tailnet machines log in with tailnet identity, no keys.
+    # The pref only sticks once logged in (`tailscale up`), so skip until then.
+    if ! tailscale status --json 2>/dev/null | grep -q '"BackendState": "Running"'; then
+        echo "Tailscale not logged in — run 'omarchy install service tailscale'; skipping SSH."
+        return 0
+    fi
+    tailscale debug prefs 2>/dev/null | grep -q '"RunSSH": true' && return 0
+    if ! sudo tailscale set --ssh; then
+        track_failure "tailscale" "Failed to enable Tailscale SSH"
+    fi
+}
+
 setup_helium_browser() {
     command -v helium-browser &> /dev/null || return 1
     # Omarchy's desktop-specific handlers route through its browser launcher.
@@ -100,6 +126,7 @@ install_arch_specific_packages() {
         wl-clipboard xclip   # clipboard provider for nvim's unnamedplus
         displaylink          # ThinkPad Hybrid USB-C dock monitors (pulls evdi-dkms)
         google-chrome
+        tailscale            # mesh VPN between my machines
     )
 
     for pkg in "${arch_packages[@]}"; do
@@ -123,6 +150,7 @@ install_arch_specific_packages() {
 
     setup_surfshark_linux
     setup_displaylink_linux
+    setup_tailscale_linux
     run_or_track "helium" setup_helium_browser
 }
 
