@@ -1934,7 +1934,7 @@ setup_hyprland() {
 # (Super+Space, Super+Alt+Space) is the dock plugin's app grid, `omarchy-shell
 # omarchy.dock apps`, so disabling the plugin removes the launcher too. The dock bar only
 # shows on floating workspaces, which this config never creates (see hypr/dotfiles.lua);
-# autohide covers any that appear anyway. shell.json is not stowed, because the omarchy
+# hidden visibility covers any that appear anyway. shell.json is not stowed, because the omarchy
 # CLI rewrites it and it holds per-machine state (tray, pinned apps), so both settings go
 # through the CLI.
 setup_omarchy_shell() {
@@ -1945,9 +1945,10 @@ setup_omarchy_shell() {
         omarchy plugin enable omarchy.dock > /dev/null \
             || track_failure "omarchy-shell" "Failed to re-enable omarchy.dock (app launcher)"
     fi
-    if ! jq -e '.dock.autohide == true' "$shell_json" &> /dev/null; then
-        omarchy dock autohide on > /dev/null \
-            || track_failure "omarchy-shell" "Failed to turn on dock autohide"
+    # Omarchy replaced `dock autohide on` with `dock visibility hidden`.
+    if [ "$(omarchy dock visibility 2> /dev/null)" != hidden ]; then
+        omarchy dock visibility hidden > /dev/null \
+            || track_failure "omarchy-shell" "Failed to set dock visibility to hidden"
     fi
 }
 
