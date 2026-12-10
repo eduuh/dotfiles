@@ -115,6 +115,22 @@ _target_matches() {
     return 1
 }
 
+# Steps that need root. An --unattended run (the scheduled update) has no one to answer
+# sudo, so it skips these; an interactive ./setup.sh still runs them.
+SETUP_ROOT_STEPS=(system-upgrade 'packages-*' 'platform-*' sudo-timestamp shell-zsh windows-admin)
+
+_skip_unattended() {
+    [[ "${SETUP_UNATTENDED:-false}" == "true" ]] || return 1
+    local pat
+    for pat in $SETUP_ROOT_STEPS; do
+        if [[ "$1" == ${~pat} ]]; then
+            echo "· [$1] skipped (unattended: needs root)"
+            return 0
+        fi
+    done
+    return 1
+}
+
 # step <name> <min_profile> <targets> <command> [args...]
 #   min_profile: core|dev|desktop — run only if the active PROFILE includes it
 #   targets:     "all" or csv (e.g. "linux,mac") — run only if TARGET matches
@@ -129,6 +145,7 @@ step() {
         echo "· [$name] skipped (target ${TARGET:-?} not in $targets)"
         return 0
     fi
+    _skip_unattended "$name" && return 0
     run_step "$name" "$@"
 }
 
@@ -147,6 +164,7 @@ step_always() {
         echo "· [$name] skipped (target ${TARGET:-?} not in $targets)"
         return 0
     fi
+    _skip_unattended "$name" && return 0
     echo "▶ [$name] (always) ..."
     if "$@"; then
         return 0

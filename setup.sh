@@ -13,6 +13,7 @@ source "$SCRIPT_DIR/.bin/setup/common.sh"
 #   --no-personal    stop doing that on this machine
 #   --windows-admin  (WSL) also run win-dot's elevated run.ps1 — prompts for UAC
 #   --windows-keyboard (WSL) also install the Keyflow keyboard layout on Windows
+#   --unattended     no sudo (the scheduled update): skip root steps, never prompt
 #   reset            clear recorded step state and exit
 SETUP_PROFILE_OVERRIDE=""
 SETUP_PERSONAL=false
@@ -26,6 +27,7 @@ while [[ $# -gt 0 ]]; do
         --personal)         SETUP_PERSONAL=true; SETUP_PERSONAL_SET=remember; shift ;;
         --no-personal)      SETUP_PERSONAL=false; SETUP_PERSONAL_SET=forget; shift ;;
         --windows-admin)    SETUP_WINDOWS_ADMIN=true; shift ;;
+        --unattended)       SETUP_UNATTENDED=true; shift ;;
         --windows-keyboard) SETUP_WINDOWS_KEYBOARD=true; shift ;;
         reset)              reset_steps; exit 0 ;;
         *)                  shift ;;
@@ -57,7 +59,11 @@ echo "Phase 2 · install   target=${TARGET:-?}  profile=${PROFILE:-?}"
 # prep cached sudo; keep it alive WITHOUT prompting. Bail if it has lapsed so the
 # long install never blocks on a password. Skipped on codespace / root.
 SUDO_PID=""
-if [[ "$TARGET" != "codespace" && "${EUID:-$(id -u)}" != "0" ]]; then
+if [[ "${SETUP_UNATTENDED:-false}" == "true" ]]; then
+    # Nobody is there to answer a password or 1Password prompt: any sudo left in a
+    # non-root step fails at once and is reported, instead of hanging the run.
+    sudo() { command sudo -n "$@"; }
+elif [[ "$TARGET" != "codespace" && "${EUID:-$(id -u)}" != "0" ]]; then
     if ! sudo -n true 2>/dev/null; then
         echo "sudo credentials not cached — re-run ./prep.sh, then ./setup.sh."
         exit 1

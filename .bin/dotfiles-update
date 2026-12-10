@@ -1,0 +1,21 @@
+#!/bin/zsh -l
+# dotfiles-update — the scheduled, hands-off setup run (workspan cron `dotfiles-update`).
+#
+# Fast-forwards the dotfiles worktree that $HOME is stowed from, then runs
+# ./setup.sh --unattended: everything except the steps that need root, which stay
+# with an interactive ./setup.sh. A login shell (-l) so launchd and systemd jobs
+# get the same PATH (Homebrew, ~/.local/bin) as a terminal.
+#
+# Exits non-zero when the pull or any setup step fails, so `workspan cron` shows it.
+
+repo="${${0:A}:h:h}"
+cd "$repo" || exit 1
+echo "dotfiles-update: $repo"
+
+if ! GIT_TERMINAL_PROMPT=0 git pull -q --ff-only; then
+    echo "dotfiles-update: could not fast-forward $repo (dirty, diverged or offline)" >&2
+    exit 1
+fi
+echo "dotfiles-update: at $(git rev-parse --short HEAD)"
+
+exec ./setup.sh --unattended
