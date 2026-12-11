@@ -1073,6 +1073,9 @@ install_neovim() {
     # breaks real configs (e.g. "module 'vim.uri' not found").
     local src="/tmp/nvim-linux-${arch}"
     mkdir -p "$install_dir" "$HOME/.local/lib" "$HOME/.local/share"
+    # Remove first: cp follows a symlink at the target and would overwrite the
+    # linked binary while leaving its runtime behind.
+    rm -f "$install_dir/nvim"
     cp -af "$src/bin/nvim" "$install_dir/nvim"
     cp -af "$src/lib/."   "$HOME/.local/lib/"
     cp -af "$src/share/." "$HOME/.local/share/"
@@ -1190,8 +1193,9 @@ upgrade_system_packages() {
 update_installed_tools() {
     local bin="$HOME/.local/bin"
 
-    # Pinned, installed by setup's own release downloads.
-    if [[ -x "$bin/nvim" && -n "${NVIM_VERSION:-}" ]] \
+    # Pinned, installed by setup's own release downloads. A symlink is another
+    # installer's (the nvim repo links its nightly here), so leave it alone.
+    if [[ -x "$bin/nvim" && ! -L "$bin/nvim" && -n "${NVIM_VERSION:-}" ]] \
         && [[ "$("$bin/nvim" --version 2>/dev/null | head -1)" != "NVIM $NVIM_VERSION" ]]; then
         install_neovim
     fi
