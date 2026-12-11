@@ -97,6 +97,7 @@ to run after it. These stay available for retrying a phase on its own:
 ```bash
 ./setup-projects.sh          # re-run just the repo clones (parallel); --personal is optional
 ./setup-rust.sh              # install the Rust toolchain
+./setup-ci-runner.sh         # register this machine as a wira360 CI runner (Arch)
 ```
 
 Repos that aren't in `REGULAR_CLONE_REPOS` (see
