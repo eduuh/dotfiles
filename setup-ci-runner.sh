@@ -24,8 +24,9 @@ dir=/opt/actions-runner/${repo#*/}
 [[ -r /etc/arch-release ]] || { echo "✗ Arch only" >&2; exit 1; }
 command -v gh >/dev/null || { echo "✗ GitHub CLI (gh) is required" >&2; exit 1; }
 
-# wira360's ci.yml uses the preinstalled .NET 10 SDK and runs Testcontainers.
-sudo pacman -S --needed --noconfirm dotnet-sdk docker
+# wira360's ci.yml uses the preinstalled .NET 10 SDK (Arch ships ASP.NET Core
+# separately; without it every web project fails NETSDK1226) and Testcontainers.
+sudo pacman -S --needed --noconfirm dotnet-sdk aspnet-targeting-pack aspnet-runtime docker
 sudo systemctl enable --now docker
 
 if sudo test -f "$dir/.runner"; then
