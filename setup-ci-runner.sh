@@ -29,14 +29,28 @@ command -v gh >/dev/null || { echo "✗ GitHub CLI (gh) is required" >&2; exit 1
 sudo pacman -S --needed --noconfirm dotnet-sdk aspnet-targeting-pack aspnet-runtime docker
 sudo systemctl enable --now docker
 
-if sudo test -f "$dir/.runner"; then
-  echo "✓ $name is already installed in $dir."
-  exit 0
-fi
-
 id "$user" >/dev/null 2>&1 \
   || sudo useradd --system --create-home --home-dir "/var/lib/$user" --shell /bin/bash "$user"
 sudo usermod -aG docker "$user"
+
+# wira360's apphost builds with the Aspire CLI bundle (ASPIRE009 without it).
+# Microsoft's installer checks the download's checksum.
+aspire_bin=/var/lib/$user/.aspire/bin
+curl -fsSL https://aspire.dev/install.sh \
+  | sudo -u "$user" -H bash -s -- --install-path "$aspire_bin" --skip-path
+
+# Jobs get their PATH from the runner's .path file.
+runner_path() {
+  sudo grep -q "$aspire_bin" "$dir/.path" \
+    || sudo sed -i "1s|\$|:$aspire_bin|" "$dir/.path"
+}
+
+if sudo test -f "$dir/.runner"; then
+  runner_path
+  sudo systemctl restart "actions.runner.${repo/\//-}.$name.service"
+  echo "✓ $name is already installed in $dir; its tools are up to date."
+  exit 0
+fi
 
 # Latest runner release, checked against the digest GitHub publishes for it.
 asset=$(gh api repos/actions/runner/releases/latest \
@@ -60,6 +74,7 @@ sudo -u "$user" ./config.sh --unattended --replace \
 # With a system libvips (Omarchy has one), sharp skips its prebuilt binary and
 # tries a node-gyp build that fails npm ci. The runner reads .env into each job.
 echo SHARP_IGNORE_GLOBAL_LIBVIPS=1 | sudo -u "$user" tee -a .env >/dev/null
+runner_path
 sudo ./svc.sh install "$user"
 sudo ./svc.sh start
 echo "✓ $name is installed and running as $user."
