@@ -19,13 +19,6 @@ end
 
 require("default.hypr.toggles")
 
--- Never float windows: tile everything, overriding Omarchy's app float rules,
--- and drop the float toggle and pop-out keys. Overrides load after, so a
--- personal float rule there still wins for that one app.
-o.window(".*", { tile = true })
-hl.unbind("SUPER + T")
-hl.unbind("SUPER + O")
-
 -- Personal settings win over Omarchy defaults, theme and saved toggles.
 require("hypr.overrides")
 
@@ -39,3 +32,13 @@ if machine then
   machine:close()
   dofile(machine_file)
 end
+
+-- Only tiled or fullscreen windows: last, so no float rule, Omarchy's or ours,
+-- wins. The float toggle and pop-out keys go too; fullscreen keys stay.
+o.window(".*", { tile = true })
+-- Tag rules apply once the tag lands, after the one above: tile those tags too.
+for tag in pairs(o.floating_apps.tags) do
+  o.window({ tag = tag }, { tile = true })
+end
+hl.unbind("SUPER + T")
+hl.unbind("SUPER + O")
