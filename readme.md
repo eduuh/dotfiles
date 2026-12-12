@@ -221,11 +221,17 @@ Arch setup installs `surfshark-client` from the AUR. Every setup run enables
 and starts `surfsharkd2.service` if needed. Open Surfshark to sign in.
 VPN connection, auto-connect and kill switch choices stay manual.
 
+### Startup apps on Linux
+
+Only Tailscale and 1Password start at login. 1Password stays because its SSH
+agent signs git commits. Every setup run deletes any other entry in
+`~/.config/autostart`, so turning on "start at login" in another app lasts
+only until the next run.
+
 ### Email notifications on Linux
 
-Arch setup installs Thunderbird. When it's installed, symlink setup adds a
-desktop autostart entry so it checks mail after login. On Omarchy, its windows
-open on workspace 4 without switching focus.
+Arch setup installs Thunderbird. It doesn't start at login; open it to check
+mail. On Omarchy, its windows open on workspace 4 without switching focus.
 
 Add Gmail and Outlook in Thunderbird using Google's and Microsoft's sign-in
 pages. New-mail alerts use desktop notifications; keep Thunderbird running to
