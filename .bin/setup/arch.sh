@@ -93,6 +93,12 @@ setup_tailscale_linux() {
         fi
     fi
 
+    # Omarchy's ufw denies incoming by default, which blocks anything served to the
+    # tailnet (Tailscale SSH is handled by tailscaled itself). ufw skips an existing rule.
+    if command -v ufw &> /dev/null && ! sudo ufw allow in on tailscale0 > /dev/null; then
+        track_failure "tailscale" "Failed to allow tailscale0 through ufw"
+    fi
+
     # Tailscale SSH: other tailnet machines log in with tailnet identity, no keys.
     # The pref only sticks once logged in (`tailscale up`), so skip until then.
     if ! tailscale status --json 2>/dev/null | grep -q '"BackendState": "Running"'; then
