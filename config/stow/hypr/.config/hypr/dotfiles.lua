@@ -19,6 +19,13 @@ end
 
 require("default.hypr.toggles")
 
+-- Never float windows: tile everything, overriding Omarchy's app float rules,
+-- and drop the float toggle and pop-out keys. Overrides load after, so a
+-- personal float rule there still wins for that one app.
+o.window(".*", { tile = true })
+hl.unbind("SUPER + T")
+hl.unbind("SUPER + O")
+
 -- Personal settings win over Omarchy defaults, theme and saved toggles.
 require("hypr.overrides")
 
