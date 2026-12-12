@@ -1996,10 +1996,7 @@ setup_symlinks() {
     if command -v google-chrome-stable &> /dev/null; then
         _stow_with_backup "$dotfiles_dir/config/stow" google-chrome "google-chrome" || return 1
     fi
-    if command -v thunderbird &> /dev/null; then
-        mkdir -p "$HOME/.config/autostart" || return 1
-        _stow_with_backup "$dotfiles_dir/config/stow" thunderbird "thunderbird" || return 1
-    fi
+    trim_autostart
     if [ -x /opt/1Password/1password ]; then
         # A real directory, so stow links the file rather than folding the whole dir.
         mkdir -p "$HOME/.config/environment.d" || return 1
@@ -2007,6 +2004,18 @@ setup_symlinks() {
         check_1password_settings
     fi
     cd "$dotfiles_dir" || return 1
+}
+
+# Only Tailscale and 1Password start at login. 1Password stays because its SSH agent
+# signs git commits. Apps re-add their own entries when you turn "start at login" back
+# on, so this runs on every setup.
+trim_autostart() {
+    local dir="$HOME/.config/autostart" entry
+    [[ "$(uname -s)" == Linux && -d "$dir" ]] || return 0
+    for entry in "$dir"/*.desktop(N); do
+        [[ "${entry:t:l}" == *(tailscale|1password|onepassword)* ]] && continue
+        rm -f -- "$entry" && echo "Removed autostart entry ${entry:t}"
+    done
 }
 
 # The 1Password app owns these settings and rewrites its settings file, so setup only
