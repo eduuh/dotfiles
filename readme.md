@@ -150,20 +150,13 @@ when earlier tool steps are cached.
 Platform package setup also installs Podman, without replacing Docker. On macOS,
 run `podman machine init` once, then `podman machine start` before using containers.
 
-### Helium browser on Arch
+### Browser on Arch
 
-Arch setup installs `helium-browser-bin` and selects Helium as the default browser
-on every run. Omarchy's browser keybindings and link routing follow that default.
-Brave remains installed so bookmarks and settings can be imported before removing it.
+Arch setup selects Google Chrome as the default browser on every run. Omarchy's
+browser keybindings and link routing follow that default. Setup also uninstalls
+Helium (`helium-browser-bin`) and deletes its profile wherever it is still present.
 
-Launch settings are stowed from
-[`config/stow/helium/.config/helium-browser-flags.conf`](config/stow/helium/.config/helium-browser-flags.conf):
-native Wayland rendering, the system secret store, touchpad history gestures
-and overlay scrollbars. Edit that file to persist launch flags across machines.
-Browser profiles, cookies, passwords and history remain local and are not stowed.
-
-Google Chrome (`google-chrome`, AUR) is installed alongside it, with the same
-launch flags stowed from
+Google Chrome (`google-chrome`, AUR) launch flags are stowed from
 [`config/stow/google-chrome/.config/chrome-flags.conf`](config/stow/google-chrome/.config/chrome-flags.conf).
 
 ### 1Password: SSH keys, commit signing and secrets

@@ -111,11 +111,20 @@ setup_tailscale_linux() {
     fi
 }
 
-setup_helium_browser() {
-    command -v helium-browser &> /dev/null || return 1
+remove_helium_browser() {
+    if yay -Qi helium-browser-bin &> /dev/null; then
+        yay -Rns --noconfirm helium-browser-bin || return 1
+    fi
+    rm -rf "$HOME/.config/net.imput.helium" "$HOME/.cache/net.imput.helium"
+    [[ -L "$HOME/.config/helium-browser-flags.conf" ]] && rm "$HOME/.config/helium-browser-flags.conf"
+    return 0
+}
+
+setup_default_browser() {
+    command -v google-chrome-stable &> /dev/null || return 1
     # Omarchy's desktop-specific handlers route through its browser launcher.
     # Set the underlying browser without replacing those routing entries.
-    env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser helium.desktop
+    env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser google-chrome.desktop
 }
 
 install_arch_specific_packages() {
@@ -125,7 +134,7 @@ install_arch_specific_packages() {
         man-db man-pages libsecret acpi d2 bat lua curl 1password 1password-cli surfshark-client gcc python
         bubblewrap socat strace shfmt
         podman icu krb5 openssl zlib
-        kdenlive obs-studio thunderbird claude-desktop helium-browser-bin blender uv
+        kdenlive obs-studio thunderbird claude-desktop blender uv
         winbox               # MikroTik RouterOS GUI configurator (native WinBox 4)
         sops age             # encrypted secrets in the homelab repo
         gitleaks             # secret scan in the homelab pre-commit hook
@@ -159,7 +168,8 @@ install_arch_specific_packages() {
     setup_surfshark_linux
     setup_displaylink_linux
     setup_tailscale_linux
-    run_or_track "helium" setup_helium_browser
+    run_or_track "helium" remove_helium_browser
+    run_or_track "default-browser" setup_default_browser
     run_or_track "screenshots-sync" "$HOME/.bin/screenshots-sync"
 }
 
