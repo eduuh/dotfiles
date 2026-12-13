@@ -1,0 +1,47 @@
+#!/usr/bin/env zsh
+# Send ~/Pictures/Screenshots to the homelab Immich through the cluster's Syncthing.
+# Laptop folder is send-only; the cluster receives it into
+# <immich-library>/screenshots/<host>, which Immich reads as the "Screenshots"
+# external library (homelab repo, cluster/apps/immich.yaml). Idempotent.
+set -euo pipefail
+
+cluster_id=PK2MFEX-APDZNTM-LCIZEPS-APZSJLR-K4SZYRX-GDAPEIY-VTB4PLJ-NHKHRQN
+cluster_addr=tcp://10.10.0.56:22000
+host=${HOST:-$(hostname)}
+folder=screenshots-$host
+dir=$HOME/Pictures/Screenshots
+
+command -v syncthing >/dev/null || { echo "syncthing not installed"; exit 1; }
+mkdir -p "$dir"
+systemctl --user enable --now syncthing.service >/dev/null 2>&1
+
+st() { syncthing cli --home "${XDG_STATE_HOME:-$HOME/.local/state}/syncthing" config "$@"; }
+for _ in {1..30}; do st devices list >/dev/null 2>&1 && break; sleep 1; done
+
+local_id=$(syncthing cli --home "${XDG_STATE_HOME:-$HOME/.local/state}/syncthing" show system |
+    sed -n 's/.*"myID": "\(.*\)".*/\1/p')
+
+st devices list | grep -qx "$cluster_id" ||
+    st devices add --device-id "$cluster_id" --name homelab-immich --addresses "$cluster_addr"
+if ! st folders list | grep -qx "$folder"; then
+    st folders add --id "$folder" --label Screenshots --path "$dir" --type sendonly
+    st folders "$folder" devices add --device-id "$cluster_id"
+fi
+
+# The cluster side needs the talos kubeconfig from 1Password; skip quietly without it.
+if ! command -v kubectl >/dev/null || ! op whoami >/dev/null 2>&1; then
+    echo "screenshots-sync: laptop side done; rerun signed in to 1Password to register $host on the cluster"
+    exit 0
+fi
+kubectl --kubeconfig <(op document get talos.kubeconfig --vault homelab) -n immich \
+    exec deploy/syncthing -c syncthing -- sh -s "$local_id" "$host" "$folder" <<'EOF'
+set -e
+C="syncthing cli --home /var/syncthing/config config"
+$C devices list | grep -qx "$1" || $C devices add --device-id "$1" --name "$2"
+if ! $C folders list | grep -qx "$3"; then
+    mkdir -p "/data/immich/screenshots/$2"
+    $C folders add --id "$3" --label "Screenshots ($2)" --path "/data/immich/screenshots/$2" --type receiveonly
+    $C folders "$3" devices add --device-id "$1"
+fi
+EOF
+echo "screenshots-sync: $dir -> cluster screenshots/$host"
