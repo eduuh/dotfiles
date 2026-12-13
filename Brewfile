@@ -1,6 +1,7 @@
 # Taps
 tap "FelixKratz/formulae"
 tap "fluxcd/tap"
+tap "siderolabs/tap"
 tap "jesseduffield/lazydocker"
 tap "jesseduffield/lazygit"
 tap "koekeishiya/formulae"
@@ -56,6 +57,9 @@ brew "kubernetes-cli"
 cask "1password"
 cask "1password-cli"
 brew "fluxcd/tap/flux"
+brew "siderolabs/tap/talosctl"
+brew "sops"
+brew "age"
 brew "gh"
 
 # Casks
