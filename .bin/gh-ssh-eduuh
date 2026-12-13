@@ -13,6 +13,9 @@
 # ~/.ssh/id_ed25519 may sit on the work account, so eduuh's key is picked out of the agent
 # by its public half (IdentityFile *.pub + IdentitiesOnly).
 #
+# Also sets up the agent token for opa (see below) and the vaults 1Password's SSH agent
+# serves (~/.config/1Password/ssh/agent.toml).
+#
 # Idempotent. Writes only per-machine files: ~/.ssh/config, ~/.ssh/id_ed25519_eduuh.pub,
 # ~/.ssh/allowed_signers and the two ~/.config/bn/gitconfig-* includes (git ignores them
 # when absent, so a machine without 1Password stays unsigned and on https).
@@ -57,6 +60,40 @@ op vault list >/dev/null 2>&1 ||
 VAULT="${OP_SSH_VAULT:-$(op vault list --format=json | jq -r '.[].name' |
   grep -xE 'Personal|Private|Employee' | head -1)}"
 [ -n "$VAULT" ] || die "No Personal/Private vault found; set OP_SSH_VAULT."
+
+# 1Password's SSH agent serves only the vaults agent.toml lists: your own keys, and the
+# homelab device keys (vault homelab-ops). Appends what is missing; never rewrites.
+AGENT_TOML="$HOME/.config/1Password/ssh/agent.toml"
+mkdir -p "${AGENT_TOML:h}"
+for v in "$VAULT" homelab-ops; do
+  grep -qxF "vault = \"$v\"" "$AGENT_TOML" 2>/dev/null ||
+    printf '[[ssh-keys]]\nvault = "%s"\n\n' "$v" >> "$AGENT_TOML"
+done
+
+# The agent token: a read-only service account per machine (agent-<host>), so `opa`,
+# git-sign and the homelab helper read 1Password without an approval, and one machine
+# can be revoked alone. The token goes from op straight into the login keyring (macOS:
+# Keychain) and is never printed. Re-running after the token is lost needs the old
+# agent-<host> revoked first (1Password.com > Developer > Service Accounts).
+AGENT_SA="agent-${HOST:-$(hostname -s)}"
+AGENT_VAULTS=(homelab-ops agent-dev dev)
+if opa whoami >/dev/null 2>&1; then
+  echo "OK: opa has an agent token"
+else
+  sa_args=()
+  for v in $AGENT_VAULTS; do sa_args+=(--vault "$v:read_items"); done
+  if [ "$(uname)" = Darwin ]; then
+    # security takes the secret as an argument; it is visible to this user's ps for an instant.
+    tok=$(op service-account create "$AGENT_SA" $sa_args --raw)
+    security add-generic-password -U -s op-agent -a "$USER" -l "1Password $AGENT_SA" -w "$tok"
+    unset tok
+  else
+    op service-account create "$AGENT_SA" $sa_args --raw |
+      secret-tool store --label="1Password $AGENT_SA" service op-agent
+  fi
+  opa whoami >/dev/null 2>&1 || die "Created $AGENT_SA but opa still cannot read 1Password."
+  echo "OK: created service account $AGENT_SA; opa no longer prompts"
+fi
 
 if ! op item get "$TITLE" --vault "$VAULT" >/dev/null 2>&1; then
   op item create --category=ssh --title="$TITLE" --vault="$VAULT" --ssh-generate-key=ed25519 >/dev/null

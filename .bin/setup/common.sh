@@ -2025,7 +2025,7 @@ check_1password_settings() {
     [ ${#missing[@]} -eq 0 ] && return 0
     echo "1Password: sign in to the app and turn on:"
     printf '  - %s\n' "${missing[@]}"
-    echo "  then run gh-ssh-eduuh for the GitHub key and commit signing."
+    echo "  then run gh-ssh-eduuh for the GitHub key, commit signing and the agent token (opa)."
 }
 
 # ~/.ssh/config is per machine (gh-ssh-eduuh writes it), so the shared settings live in
@@ -2100,9 +2100,17 @@ setup_git_hooks() {
     }
 
     # Bare repos — hooks are shared across all their worktrees.
+    local main installer
     for bare in ~/projects/bare/*.git(N/); do
         echo "Installing hooks in $(basename "$bare")..."
         _link_hooks "$bare/hooks"
+        # A repo that ships its own hooks (homelab: backup + gitleaks) installs them over
+        # the shared ones; its hook calls the shared one first, so nothing is lost.
+        main=~/projects/worktree/${${bare:t}%.git}/main
+        for installer in "$main"/install-hooks.sh(N.x) "$main"/*/install-hooks.sh(N.x); do
+            echo "Running ${installer#$main/} in $(basename "$bare")..."
+            "$installer" >/dev/null || track_failure "git-hooks" "$installer failed"
+        done
     done
 
     # Regular clones (personal-notes). nvim and dotfiles are bare+worktree — their
