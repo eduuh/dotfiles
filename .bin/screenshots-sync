@@ -29,12 +29,12 @@ if ! st folders list | grep -qx "$folder"; then
 fi
 
 # The cluster side needs the talos kubeconfig from 1Password; skip quietly without it.
-if ! command -v kubectl >/dev/null || ! op whoami >/dev/null 2>&1; then
+if ! command -v kubectl >/dev/null || ! op vault list >/dev/null 2>&1; then
     echo "screenshots-sync: laptop side done; rerun signed in to 1Password to register $host on the cluster"
     exit 0
 fi
-kubectl --kubeconfig <(op document get talos.kubeconfig --vault homelab) -n immich \
-    exec deploy/syncthing -c syncthing -- sh -s "$local_id" "$host" "$folder" <<'EOF'
+kubectl --kubeconfig <(op document get talos.kubeconfig) -n immich \
+    exec -i deploy/syncthing -c syncthing -- sh -s "$local_id" "$host" "$folder" <<'EOF'
 set -e
 C="syncthing cli --home /var/syncthing/config config"
 $C devices list | grep -qx "$1" || $C devices add --device-id "$1" --name "$2"
