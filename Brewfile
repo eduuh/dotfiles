@@ -20,6 +20,7 @@ brew "gnu-sed"
 brew "hugo"
 brew "imagemagick"
 brew "jq"
+brew "gitleaks"   # secret scan in the homelab pre-commit hook
 brew "yq"
 brew "kanata"
 brew "lua"
