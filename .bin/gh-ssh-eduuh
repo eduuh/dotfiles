@@ -3,9 +3,12 @@
 #
 # The private key is generated inside 1Password and never touches disk: 1Password's SSH
 # agent signs for it, after an approval in the app. The same item serves every machine,
-# so a new machine needs this script, not a key copy. One key does both jobs:
-#   - auth:    ssh/git to the host alias `github-eduuh`; git rewrites github.com/eduuh/ to it
-#   - signing: git signs commits and tags through op-ssh-sign
+# so a new machine needs this script, not a key copy. Two keys:
+#   - auth:    "GitHub eduuh" (Private) - ssh/git to the host alias `github-eduuh`; git
+#              rewrites github.com/eduuh/ to it. Approved in the app, as before.
+#   - signing: "Git signing (agent)" (agent-dev) - git signs commits and tags through
+#              .bin/git-sign, which loads it via opa, so signing never prompts. Signing
+#              only: it cannot push or log in anywhere.
 #
 # ~/.ssh/id_ed25519 may sit on the work account, so eduuh's key is picked out of the agent
 # by its public half (IdentityFile *.pub + IdentitiesOnly).
@@ -23,6 +26,9 @@ EMAIL="31909722+eduuh@users.noreply.github.com"
 ALIAS="github-eduuh"
 TITLE="GitHub eduuh"
 PUB="$HOME/.ssh/id_ed25519_eduuh.pub"
+SIGN_VAULT="agent-dev"
+SIGN_TITLE="Git signing (agent)"
+SIGN_PUB="$HOME/.ssh/id_ed25519_eduuh_signing.pub"
 SSH_CONFIG="$HOME/.ssh/config"
 ALLOWED_SIGNERS="$HOME/.ssh/allowed_signers"
 GIT_INCLUDE="$HOME/.config/bn/gitconfig-ssh"
@@ -118,31 +124,41 @@ else
   echo; cat "$PUB"; echo
 fi
 
-# Commit signing. Local signing works whether or not GitHub knows the key; GitHub needs
-# it as a *signing* key to show commits as Verified.
-grep -qxF "$EMAIL namespaces=\"git\" $KEY" "$ALLOWED_SIGNERS" 2>/dev/null ||
-  echo "$EMAIL namespaces=\"git\" $KEY" >> "$ALLOWED_SIGNERS"
+# Commit signing, with its own key (see the header). Local signing works whether or not
+# GitHub knows the key; GitHub needs it as a *signing* key to show commits as Verified.
+if ! op item get "$SIGN_TITLE" --vault "$SIGN_VAULT" >/dev/null 2>&1; then
+  op item create --category=ssh --title="$SIGN_TITLE" --vault="$SIGN_VAULT" --ssh-generate-key=ed25519 >/dev/null
+  echo "generated '$SIGN_TITLE' in 1Password vault $SIGN_VAULT"
+fi
+# by id: op:// references cannot contain the "(" in the title
+SIGN_ID=$(op item get "$SIGN_TITLE" --vault "$SIGN_VAULT" --format json | jq -r .id)
+op read "op://$SIGN_VAULT/$SIGN_ID/public key" > "$SIGN_PUB"
+chmod 644 "$SIGN_PUB"
+SIGN_KEY=$(cut -d' ' -f1,2 "$SIGN_PUB")
+
+grep -qxF "$EMAIL namespaces=\"git\" $SIGN_KEY" "$ALLOWED_SIGNERS" 2>/dev/null ||
+  echo "$EMAIL namespaces=\"git\" $SIGN_KEY" >> "$ALLOWED_SIGNERS"
 cat > "$SIGN_INCLUDE" <<EOF
 [user]
-	signingkey = key::$KEY
+	signingkey = key::$SIGN_KEY
 [gpg]
 	format = ssh
 [gpg "ssh"]
-	program = $SIGNER
+	program = $HOME/.bin/git-sign
 	allowedSignersFile = $ALLOWED_SIGNERS
 [commit]
 	gpgsign = true
 [tag]
 	gpgsign = true
 EOF
-echo "OK: git signs commits and tags with '$TITLE'"
+echo "OK: git signs commits and tags with '$SIGN_TITLE' (no prompt once opa has a token)"
 
-if gh_is_account && gh api user/ssh_signing_keys --jq '.[].key' 2>/dev/null | grep -qxF "$KEY"; then
+if gh_is_account && gh api user/ssh_signing_keys --jq '.[].key' 2>/dev/null | grep -qxF "$SIGN_KEY"; then
   :
-elif gh_is_account && gh ssh-key add "$PUB" --type signing --title "1Password: $TITLE" >/dev/null 2>&1; then
+elif gh_is_account && gh ssh-key add "$SIGN_PUB" --type signing --title "1Password: $SIGN_TITLE" >/dev/null 2>&1; then
   echo "added the signing key to github.com/$ACCOUNT"
 else
   echo "Signing key not on GitHub yet, so commits won't show Verified. Either run"
   echo "  gh auth refresh -h github.com -s admin:ssh_signing_key && gh-ssh-eduuh"
-  echo "or add $PUB at https://github.com/settings/ssh/new (Key type: Signing)."
+  echo "or add $SIGN_PUB at https://github.com/settings/ssh/new (Key type: Signing)."
 fi
