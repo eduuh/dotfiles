@@ -1990,9 +1990,6 @@ setup_symlinks() {
 
     setup_hyprland "$dotfiles_dir" || return 1
     setup_omarchy_shell
-    if command -v helium-browser &> /dev/null; then
-        _stow_with_backup "$dotfiles_dir/config/stow" helium "helium" || return 1
-    fi
     if command -v google-chrome-stable &> /dev/null; then
         _stow_with_backup "$dotfiles_dir/config/stow" google-chrome "google-chrome" || return 1
     fi

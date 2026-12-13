@@ -48,7 +48,7 @@ TARGETS=(
     .config/gcloud .wrangler .cloudflared .npmrc .pypirc .cargo/credentials.toml
     .claude .claude.json .claude.json.backup .copilot .config/github-copilot
     .mozilla .thunderbird .config/BraveSoftware .config/google-chrome .config/chromium
-    .config/net.imput.helium .config/Slack .config/discord
+    .config/Slack .config/discord
     .local/state/zsh .zsh_history .bash_history .python_history .node_repl_history .lesshst .viminfo
     .local/share/zoxide .local/share/atuin .local/share/nvim .local/state/nvim
     .local/share/recently-used.xbel .cache
