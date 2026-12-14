@@ -994,6 +994,7 @@ clone_repos() {
             REPOSITORIES+=(
                 "git@github.com:eduuh/bits-and-atoms.git"
                 "git@github.com:eduuh/growatt_exporter.git"
+                "git@github.com:eduuh/homelab.git"
             )
         fi
     fi
