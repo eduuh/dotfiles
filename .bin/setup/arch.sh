@@ -120,6 +120,16 @@ remove_helium_browser() {
     return 0
 }
 
+# Google Chrome is the only browser; web apps and the default browser both use it.
+remove_other_browsers() {
+    local pkg
+    for pkg in chromium firefox; do
+        if yay -Qi "$pkg" &> /dev/null; then
+            yay -Rns --noconfirm "$pkg" || return 1
+        fi
+    done
+}
+
 setup_default_browser() {
     command -v google-chrome-stable &> /dev/null || return 1
     # Omarchy's desktop-specific handlers route through its browser launcher.
@@ -169,6 +179,7 @@ install_arch_specific_packages() {
     setup_displaylink_linux
     setup_tailscale_linux
     run_or_track "helium" remove_helium_browser
+    run_or_track "other-browsers" remove_other_browsers
     run_or_track "default-browser" setup_default_browser
     run_or_track "screenshots-sync" "$HOME/.bin/screenshots-sync"
 }
