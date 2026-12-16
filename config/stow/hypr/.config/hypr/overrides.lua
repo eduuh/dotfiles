@@ -4,12 +4,15 @@
 -- Keyflow emits US-layout keycodes (e.g. Shift+2 for @); a gb layout breaks its symbols.
 hl.config({ input = { kb_layout = "us" } })
 
+-- Workspaces 1-3 are for terminals and 4 is Chrome's; every other app is sent elsewhere.
+-- Web apps are chrome-<site>-Default, so only the browser itself lands on 4.
+o.window("^google-chrome$", { workspace = "4" })
 o.window("^Surfshark$", { workspace = "5 silent" })
-o.window("^[Ss]potify$", { workspace = "4 silent" })
-o.window("^(org\\.mozilla\\.)?[Tt]hunderbird$", { workspace = "4 silent" })
-o.window("^(org\\.kde\\.kdenlive|kdenlive)$", { workspace = "2 silent" })
-o.window("^(com\\.obsproject\\.Studio|obs)$", { workspace = "2 silent" })
-o.window("^[Bb]lender$", { workspace = "2 silent" })
+o.window("^[Ss]potify$", { workspace = "5 silent" })
+o.window("^(org\\.mozilla\\.)?[Tt]hunderbird$", { workspace = "5 silent" })
+o.window("^(org\\.kde\\.kdenlive|kdenlive)$", { workspace = "6 silent" })
+o.window("^(com\\.obsproject\\.Studio|obs)$", { workspace = "6 silent" })
+o.window("^[Bb]lender$", { workspace = "6 silent" })
 
 o.rebind("SUPER + SPACE", "Apps", "omarchy-shell omarchy.dock apps")
 o.rebind("SUPER + N", "Focus on left window", hl.dsp.focus({ direction = "l" }))
