@@ -1,11 +1,48 @@
 import concurrent.futures
+import json
 import os
 from pathlib import Path
 import re
 import shutil
+import shlex
 import socket
 import subprocess
 import sys
+import time
+
+
+def cache_path():
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "kitty/tmux-hosts.json"
+
+
+def cached_hosts(hosts):
+    try:
+        cache = cache_path()
+        if not 0 <= time.time() - cache.stat().st_mtime < 60:
+            return []
+        saved = json.loads(cache.read_text())
+        return [host for host in hosts if host in saved]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def refresh_hosts(hosts):
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        online = [host for host, ok in zip(hosts, pool.map(available, hosts)) if ok]
+    cache = cache_path()
+    temporary = cache.with_name(f"{cache.name}.{os.getpid()}")
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        temporary.write_text(json.dumps(online))
+        temporary.replace(cache)
+    except OSError:
+        pass
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+    return online
 
 
 def mesh_hosts():
@@ -39,27 +76,36 @@ def available(host):
         return False
 
 
-def choose(hosts):
+def rows(hosts):
     rows = [f"local\tThis machine ({socket.gethostname().split('.')[0]})"]
     rows.extend(f"{host}\t{host} (SSH)" for host in hosts)
+    return "\n".join(rows) + "\n"
+
+
+def choose(hosts):
     if shutil.which("fzf"):
+        refresh = shlex.join([sys.executable, str(Path(__file__).resolve()), "--list"])
         result = subprocess.run(
             [
-                "fzf", "--no-multi", "--no-sort", "--layout=reverse",
+                "fzf", "--no-multi", "--no-sort", "--layout=reverse", "--cycle",
+                "--info=hidden", "--no-separator",
                 "--delimiter=\t", "--with-nth=2..",
-                "--prompt=tmux machine> ", "--header=Enter: connect | Esc: shell",
+                "--prompt=tmux machine> ", "--header=Ctrl+T: next | Enter: connect | Esc: shell",
+                "--bind=ctrl-t:down",
+                f"--bind=load:unbind(load)+reload-sync({refresh})",
             ],
-            input="\n".join(rows) + "\n",
+            input=rows(cached_hosts(hosts)),
             text=True,
             stdout=subprocess.PIPE,
             env={**os.environ, "FZF_DEFAULT_OPTS": "", "FZF_DEFAULT_OPTS_FILE": ""},
         )
-        return result.stdout.split("\t")[0] if result.returncode == 0 else None
-    for index, row in enumerate(rows, 1):
+        return result.stdout.partition("\t")[0].strip() if result.returncode == 0 else None
+    options = rows(refresh_hosts(hosts)).splitlines()
+    for index, row in enumerate(options, 1):
         print(f"{index}. {row.split(chr(9))[1]}")
     try:
         index = int(input("tmux machine (empty for shell): ")) - 1
-        return rows[index].split("\t")[0] if 0 <= index < len(rows) else None
+        return options[index].split("\t")[0] if 0 <= index < len(options) else None
     except (ValueError, EOFError):
         return None
 
@@ -74,28 +120,75 @@ def main():
     os.environ.pop("TMUX", None)
     os.environ.pop("TMUX_PANE", None)
     hosts = mesh_hosts() if shutil.which("workspan") else []
-    if hosts:
-        print("Finding available mesh machines...", flush=True)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-            hosts = [host for host, online in zip(hosts, pool.map(available, hosts)) if online]
-    host = choose(hosts)
+    if sys.argv[1:] == ["--list"]:
+        print(rows(refresh_hosts(hosts)), end="")
+        return
+    host = "local" if sys.argv[1:] == ["--local"] else choose(hosts)
     if host == "local":
         if not shutil.which("tmux"):
             print("tmux is not installed; opening a shell.", file=sys.stderr)
             shell()
-        exists = subprocess.run(
-            ["tmux", "has-session"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        ).returncode == 0
-        command = ["tmux", "attach-session"] if exists else ["tmux", "new-session"]
+        session = subprocess.run(
+            ["tmux", "display-message", "-p", "#{session_id}"],
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+        if session.returncode != 0 or not session.stdout.strip():
+            session = subprocess.run(
+                ["tmux", "new-session", "-d", "-P", "-F", "#{session_id}"],
+                text=True, stdout=subprocess.PIPE, check=True,
+            )
+        target = session.stdout.strip()
+        right = subprocess.check_output(
+            ["tmux", "show-options", "-Av", "-t", target, "status-right"], text=True
+        ).rstrip("\n")
+        for label in ("#h", "#H", "#{host}", "#{host_short}"):
+            right = right.replace(label, "")
+        left = subprocess.check_output(
+            ["tmux", "show-options", "-Av", "-t", target, "status-left"], text=True
+        ).rstrip("\n").replace("%H:%M", "").strip()
+        format = subprocess.check_output(
+            ["tmux", "show-options", "-Av", "-t", target, "status-format[0]"], text=True
+        ).rstrip("\n").replace("%H:%M", "")
+        right = right.replace("%H:%M", "")
+        subprocess.run([
+            "tmux", "set-option", "-t", target, "status", "on", ";",
+            "set-option", "-t", target, "status-right", right, ";",
+            "set-option", "-t", target, "status-left", f"%H:%M {left}", ";",
+            "set-option", "-t", target, "status-left-length", "40", ";",
+            "set-option", "-t", target, "status-format[0]", format,
+        ], check=True)
+        subprocess.run([
+            "tmux", "bind-key", "-n", "C-t", "display-popup", "-E",
+            "-w", "65%", "-h", "40%",
+            shlex.join([sys.executable, str(Path(__file__).resolve())]),
+        ], check=True)
+        command = ["tmux", "attach-session", "-t", target]
         os.execvp(command[0], command)
     elif host in hosts:
-        os.execvp("workspan", ["workspan", "machine", "connect", host])
+        command = [
+            "ssh", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
+            "-o", "ServerAliveCountMax=3", "-t", host,
+            'export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$HOME/.bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; '
+            'if command -v tmux >/dev/null 2>&1; then '
+            'tmux new-session -Ad -s bn && tmux set-option -t bn status on '
+            '&& tmux set-option -t bn status-right '
+            '"$(tmux show-options -Av -t bn status-right '
+            "| sed 's/#h//g; s/#H//g; s/#{host}//g; s/#{host_short}//g; s/%H:%M//g')\" "
+            '&& tmux set-option -t bn status-left '
+            '"%H:%M $(tmux show-options -Av -t bn status-left | sed \'s/%H:%M//g; s/^ *//\')" '
+            '&& tmux set-option -t bn status-left-length 40 '
+            '&& tmux set-option -t bn "status-format[0]" '
+            '"$(tmux show-options -Av -t bn "status-format[0]" | sed \'s/%H:%M//g\')" '
+            '&& exec tmux attach-session -t "=bn"; '
+            'fi; exec "${SHELL:-/bin/sh}" -l',
+        ]
+        os.execvp(command[0], command)
     shell()
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, KeyboardInterrupt) as error:
+    except (OSError, subprocess.CalledProcessError, KeyboardInterrupt) as error:
         print(f"\nKitty tmux picker: {error}", file=sys.stderr)
         shell()

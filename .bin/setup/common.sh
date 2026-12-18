@@ -2004,6 +2004,15 @@ setup_symlinks() {
     cd "$dotfiles_dir" || return 1
 }
 
+setup_terminal_picker() {
+    local dir="$HOME/.config/ghostty"
+    local include='config-file = "~/.config/ghostty/tmux-picker.conf"'
+    [[ -f "$dir/tmux-picker.conf" ]] || return 0
+    touch "$dir/config" || return 1
+    grep -Fqx "$include" "$dir/config" \
+        || printf '\n%s\n' "$include" >> "$dir/config"
+}
+
 # Only Tailscale and 1Password start at login. 1Password stays because its SSH agent
 # signs git commits. Apps re-add their own entries when you turn "start at login" back
 # on, so this runs on every setup.
