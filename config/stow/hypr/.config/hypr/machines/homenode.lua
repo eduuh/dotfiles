@@ -9,3 +9,11 @@ hl.monitor({ output = "desc:AU Optronics 0x20ED", mode = "preferred", position =
 -- The panel would also round GDK_SCALE up to 2, doubling XWayland apps.
 omarchy_monitor_panel_settings = false
 hl.env("GDK_SCALE", "1")
+
+hl.config({
+  general = {
+    gaps_in = 0,
+    gaps_out = 0,
+    border_size = 0,
+  },
+})
