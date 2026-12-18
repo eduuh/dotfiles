@@ -9,6 +9,13 @@ skip_global_compinit=1
 
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
+# A command run over ssh (Tailscale SSH runs `zsh -c`) reads only this file, so it gets no
+# locale; tmux then treats the attaching client as non-UTF-8 and draws every icon as `_`.
+if [ -z "${LC_ALL:-}${LC_CTYPE:-}${LANG:-}" ]; then
+  [ -r /etc/locale.conf ] && LANG=$(. /etc/locale.conf; printf %s "${LANG:-}")
+  export LANG="${LANG:-C.UTF-8}"
+fi
+
 # User-local tools on PATH for ALL shells, not just interactive ones: workspan + its workflow
 # scripts and fzf/zoxide/nvim live in ~/.local/bin, legacy helpers in ~/.bin.
 # Keeping this in .zshenv (not .zshrc) lets non-interactive `zsh -c` — e.g. tmux popups —
