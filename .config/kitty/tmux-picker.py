@@ -115,6 +115,45 @@ def shell():
     os.execvp(command, [command, "-l"])
 
 
+def local_session(workspace):
+    lookup = (
+        ["tmux", "list-sessions", "-F", "#{session_id}\t#{session_name}"]
+        if workspace else ["tmux", "display-message", "-p", "#{session_id}"]
+    )
+    session = subprocess.run(
+        lookup,
+        text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
+    target = (
+        next((line.partition("\t")[0] for line in session.stdout.splitlines()
+              if line.partition("\t")[2] == "workspan"), None)
+        if workspace else session.stdout.strip()
+    )
+    if session.returncode != 0 or not target:
+        create = ["tmux", "new-session", "-d", "-P", "-F", "#{session_id}"]
+        if workspace:
+            create.extend(["-s", "workspan", "-n", "ssh-mode"])
+        session = subprocess.run(create, text=True, stdout=subprocess.PIPE, check=True)
+        target = session.stdout.strip()
+    if workspace:
+        windows = subprocess.check_output(
+            ["tmux", "list-windows", "-t", target, "-F", "#{window_id}\t#{window_name}"],
+            text=True,
+        )
+        window = next(
+            (line.split("\t")[0] for line in windows.splitlines()
+             if line.partition("\t")[2] == "ssh-mode"), None,
+        )
+        if window is None:
+            window = subprocess.check_output(
+                ["tmux", "new-window", "-d", "-P", "-F", "#{window_id}",
+                 "-t", target, "-n", "ssh-mode"],
+                text=True,
+            ).strip()
+        subprocess.run(["tmux", "select-window", "-t", window], check=True)
+    return target
+
+
 def main():
     # A new Kitty tab is a new client, not a nested tmux session.
     os.environ.pop("TMUX", None)
@@ -123,21 +162,13 @@ def main():
     if sys.argv[1:] == ["--list"]:
         print(rows(refresh_hosts(hosts)), end="")
         return
-    host = "local" if sys.argv[1:] == ["--local"] else choose(hosts)
+    workspace = sys.argv[1:] == ["--workspace"]
+    host = "local" if workspace or sys.argv[1:] == ["--local"] else choose(hosts)
     if host == "local":
         if not shutil.which("tmux"):
             print("tmux is not installed; opening a shell.", file=sys.stderr)
             shell()
-        session = subprocess.run(
-            ["tmux", "display-message", "-p", "#{session_id}"],
-            text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-        )
-        if session.returncode != 0 or not session.stdout.strip():
-            session = subprocess.run(
-                ["tmux", "new-session", "-d", "-P", "-F", "#{session_id}"],
-                text=True, stdout=subprocess.PIPE, check=True,
-            )
-        target = session.stdout.strip()
+        target = local_session(workspace)
         right = subprocess.check_output(
             ["tmux", "show-options", "-Av", "-t", target, "status-right"], text=True
         ).rstrip("\n")
@@ -153,9 +184,10 @@ def main():
         subprocess.run([
             "tmux", "set-option", "-t", target, "status", "on", ";",
             "set-option", "-t", target, "status-right", right, ";",
-            "set-option", "-t", target, "status-left", f"%H:%M {left}", ";",
-            "set-option", "-t", target, "status-left-length", "40", ";",
+            "set-option", "-t", target, "status-left", left, ";",
             "set-option", "-t", target, "status-format[0]", format,
+            ";", "set-option", "-t", target, "set-titles", "on",
+            ";", "set-option", "-t", target, "set-titles-string", "%H:%M #S:#W",
         ], check=True)
         subprocess.run([
             "tmux", "bind-key", "-n", "C-t", "display-popup", "-E",
@@ -175,10 +207,11 @@ def main():
             '"$(tmux show-options -Av -t bn status-right '
             "| sed 's/#h//g; s/#H//g; s/#{host}//g; s/#{host_short}//g; s/%H:%M//g')\" "
             '&& tmux set-option -t bn status-left '
-            '"%H:%M $(tmux show-options -Av -t bn status-left | sed \'s/%H:%M//g; s/^ *//\')" '
-            '&& tmux set-option -t bn status-left-length 40 '
+            '"$(tmux show-options -Av -t bn status-left | sed \'s/%H:%M//g; s/^ *//\')" '
             '&& tmux set-option -t bn "status-format[0]" '
             '"$(tmux show-options -Av -t bn "status-format[0]" | sed \'s/%H:%M//g\')" '
+            '&& tmux set-option -t bn set-titles on '
+            '&& tmux set-option -t bn set-titles-string "%H:%M #S:#W" '
             '&& exec tmux attach-session -t "=bn"; '
             'fi; exec "${SHELL:-/bin/sh}" -l',
         ]
