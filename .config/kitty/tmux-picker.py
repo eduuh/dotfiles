@@ -187,7 +187,8 @@ def main():
             "set-option", "-t", target, "status-left", left, ";",
             "set-option", "-t", target, "status-format[0]", format,
             ";", "set-option", "-t", target, "set-titles", "on",
-            ";", "set-option", "-t", target, "set-titles-string", "%H:%M #S:#W",
+            ";", "set-option", "-t", target, "set-titles-string",
+            socket.gethostname().split(".")[0],
         ], check=True)
         subprocess.run([
             "tmux", "bind-key", "-n", "C-t", "display-popup", "-E",
@@ -211,7 +212,7 @@ def main():
             '&& tmux set-option -t bn "status-format[0]" '
             '"$(tmux show-options -Av -t bn "status-format[0]" | sed \'s/%H:%M//g\')" '
             '&& tmux set-option -t bn set-titles on '
-            '&& tmux set-option -t bn set-titles-string "%H:%M #S:#W" '
+            f"&& tmux set-option -t bn set-titles-string {shlex.quote(host)} "
             '&& exec tmux attach-session -t "=bn"; '
             'fi; exec "${SHELL:-/bin/sh}" -l',
         ]
