@@ -2005,6 +2005,18 @@ setup_symlinks() {
 }
 
 setup_terminal_picker() {
+    local guard="$HOME/.config/kitty/tmux-guard.conf"
+    if [[ -f "$guard" ]] && command -v tmux >/dev/null; then
+        local config="$HOME/.config/tmux/tmux.conf"
+        local source_guard='source-file -q ~/.config/kitty/tmux-guard.conf'
+        mkdir -p "${config:h}" || return 1
+        if [[ ! -L "$config" ]] && ! grep -Fqx "$source_guard" "$config" 2>/dev/null; then
+            printf '\n%s\n' "$source_guard" >> "$config" || return 1
+        fi
+        if tmux list-sessions >/dev/null 2>&1; then
+            tmux source-file "$guard" || return 1
+        fi
+    fi
     local dir="$HOME/.config/ghostty"
     local include='config-file = "~/.config/ghostty/tmux-picker.conf"'
     [[ -f "$dir/tmux-picker.conf" ]] || return 0
