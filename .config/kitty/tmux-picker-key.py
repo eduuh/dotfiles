@@ -9,6 +9,14 @@ def main(args):
 
 @result_handler(no_ui=True)
 def handle_result(args, answer, target_window_id, boss):
+    if args[1:] == ["--install-focus"]:
+        from kitty.launch import load_watch_modules
+
+        watchers = load_watch_modules(["tmux-focus.py"])
+        if watchers:
+            for window in boss.all_windows:
+                window.watchers.add(watchers)
+        return
     manager = boss.active_tab_manager
     if manager is None:
         return
