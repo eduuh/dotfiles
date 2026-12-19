@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import re
@@ -6,6 +7,11 @@ import shlex
 import socket
 import subprocess
 import sys
+
+
+HOSTNAME = socket.gethostname().split(".")[0]
+# Sessions switched to after attach inherit the server's window-based title.
+PICKER_TITLE = "#{?#{I/e:TMUX_PICKER_HOST},#{I/e:TMUX_PICKER_HOST}:#S,#h:#W}"
 
 
 def mesh_hosts():
@@ -17,40 +23,134 @@ def mesh_hosts():
         config.read_text(),
         re.MULTILINE,
     )
-    local_names = {socket.gethostname().lower(), socket.gethostname().split(".")[0].lower()}
+    local_names = {socket.gethostname().lower(), HOSTNAME.lower()}
     return sorted({name for name in names if name.lower() not in local_names})
 
 
-def rows(hosts):
-    rows = [f"local\tThis machine ({socket.gethostname().split('.')[0]})"]
-    rows.extend(f"{host}\t{host} (SSH)" for host in hosts)
-    return "\n".join(rows) + "\n"
+def kitty_windows():
+    picker = os.environ.get("KITTY_WINDOW_ID")
+    if not picker or not shutil.which("kitten"):
+        return []
+    try:
+        data = subprocess.check_output(
+            ["kitten", "@", "ls"], text=True, timeout=1, stderr=subprocess.DEVNULL,
+        )
+        for group in json.loads(data):
+            windows = [(index, w) for index, tab in enumerate(group["tabs"], 1) for w in tab["windows"]]
+            if any(str(w["id"]) == picker for _, w in windows):
+                return windows
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    return []
 
 
-def choose(hosts):
+def local_clients():
+    if not shutil.which("tmux"):
+        return {}, None
+    result = subprocess.run([
+        "tmux", "list-clients", "-F", "#{client_pid}\t#{session_name}",
+        ";", "display-message", "-p", "#{session_name}",
+    ], text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    lines = result.stdout.splitlines()
+    if result.returncode or not lines:
+        return {}, None
+    current = lines.pop()
+    return dict(line.split("\t", 1) for line in lines), current
+
+
+def kitty_sessions():
+    local, current = local_clients()
+    sessions = {}
+    for tab, window in kitty_windows():
+        pid = window["pid"]
+        args = window["cmdline"]
+        if str(pid) in local:
+            key = ("local", local[str(pid)])
+        elif (len(args) >= 4 and Path(args[0]).name == "ssh" and args[-3] == "-t"
+              and "tmux attach-session" in args[-1]):
+            host = args[-2]
+            prefix, _, session = window["title"].partition(":")
+            if prefix != host or not session or not session.isprintable():
+                continue
+            key = (host, session)
+        else:
+            continue
+        sessions[key] = tab, f"id:{window['id']} and pid:{pid}"
+    return sessions, current
+
+
+def choose(options, can_detach):
     if shutil.which("fzf"):
+        header = "Ctrl+T: next | Enter: connect | Esc: shell"
+        if can_detach:
+            header = "Ctrl+T: next | Enter: focus/connect | Ctrl+X: detach | Esc: shell"
         result = subprocess.run(
             [
                 "fzf", "--no-multi", "--no-sort", "--layout=reverse", "--cycle",
                 "--info=hidden", "--no-separator",
                 "--delimiter=\t", "--with-nth=2..",
-                "--prompt=tmux machine> ", "--header=Ctrl+T: next | Enter: connect | Esc: shell",
+                "--prompt=tmux machine> ", f"--header={header}",
+                *(["--expect=ctrl-x"] if can_detach else []),
                 "--bind=ctrl-t:down",
             ],
-            input=rows(hosts),
+            input="".join(f"{index}\t{label}\n" for index, label in enumerate(options)),
             text=True,
             stdout=subprocess.PIPE,
             env={**os.environ, "FZF_DEFAULT_OPTS": "", "FZF_DEFAULT_OPTS_FILE": ""},
         )
-        return result.stdout.partition("\t")[0].strip() if result.returncode == 0 else None
-    options = rows(hosts).splitlines()
-    for index, row in enumerate(options, 1):
-        print(f"{index}. {row.split(chr(9))[1]}")
+        if result.returncode:
+            return None, False
+        lines = result.stdout.splitlines()
+        if not lines or (can_detach and len(lines) < 2):
+            return None, False
+        return int(lines[-1].partition("\t")[0]), lines[0] == "ctrl-x"
+    for index, label in enumerate(options, 1):
+        print(f"{index}. {label}")
     try:
         index = int(input("tmux machine (empty for shell): ")) - 1
-        return options[index].split("\t")[0] if 0 <= index < len(options) else None
+        return (index if 0 <= index < len(options) else None), False
     except (ValueError, EOFError):
-        return None
+        return None, False
+
+
+def picker_options(hosts, sessions, current):
+    options = {}
+    for host in ["local", *hosts]:
+        name = HOSTNAME if host == "local" else host
+        default = current if host == "local" else "bn"
+        for (machine, session), (tab, _) in sessions.items():
+            if machine == host:
+                options[host, session] = f"{name}:{session} (open, tab {tab})"
+        if (host, default) not in sessions:
+            label = f"This machine ({name})" if host == "local" else f"{name} (SSH)"
+            options[host, default] = label
+    return options
+
+
+def pick_machine(hosts, kitty):
+    while True:
+        sessions, current = kitty_sessions() if kitty else ({}, None)
+        options = picker_options(hosts, sessions, current)
+        index, detach = choose(options.values(), bool(sessions))
+        if index is None:
+            return None
+        target = list(options)[index]
+        client = sessions.get(target)
+        if detach and not client:
+            continue
+        if kitty:
+            live, current = kitty_sessions()
+            if live.get(target) != client:
+                continue
+            if not client and target[0] == "local" and target[1] != current:
+                continue
+        if not client:
+            return target[0]
+        _, match = client
+        action = "close-window" if detach else "focus-window"
+        result = subprocess.run(["kitten", "@", action, "--match", match])
+        if not detach and result.returncode == 0:
+            sys.exit(0)
 
 
 def shell():
@@ -103,12 +203,19 @@ def main():
     os.environ.pop("TMUX_PANE", None)
     hosts = mesh_hosts()
     workspace = sys.argv[1:] == ["--workspace"]
-    host = "local" if workspace or sys.argv[1:] == ["--local"] else choose(hosts)
+    local = workspace or sys.argv[1:] == ["--local"]
+    host = "local" if local else pick_machine(hosts, sys.argv[1:] == ["--kitty"])
     if host == "local":
         if not shutil.which("tmux"):
             print("tmux is not installed; opening a shell.", file=sys.stderr)
             shell()
         target = local_session(workspace)
+        os.environ["TMUX_PICKER_HOST"] = HOSTNAME
+        title = subprocess.check_output(
+            ["tmux", "show-options", "-gv", "set-titles-string"], text=True
+        ).strip()
+        if title == "#h:#W":
+            subprocess.run(["tmux", "set-option", "-g", "set-titles-string", PICKER_TITLE], check=True)
         right = subprocess.check_output(
             ["tmux", "show-options", "-Av", "-t", target, "status-right"], text=True
         ).rstrip("\n")
@@ -128,7 +235,7 @@ def main():
             "set-option", "-t", target, "status-format[0]", format,
             ";", "set-option", "-t", target, "set-titles", "on",
             ";", "set-option", "-t", target, "set-titles-string",
-            f"{socket.gethostname().split('.')[0]}:#S",
+            f"{HOSTNAME}:#S",
         ], check=True)
         subprocess.run([
             "tmux", "bind-key", "-n", "C-t", "display-popup", "-E",
@@ -153,6 +260,9 @@ def main():
             '"$(tmux show-options -Av -t bn "status-format[0]" | sed \'s/%H:%M//g\')" '
             '&& tmux set-option -t bn set-titles on '
             f"&& tmux set-option -t bn set-titles-string {shlex.quote(host + ':#S')} "
+            '&& { if [ "$(tmux show-options -gv set-titles-string)" = "#h:#W" ]; then '
+            f'tmux set-option -g set-titles-string {shlex.quote(PICKER_TITLE)}; fi; }} '
+            f'&& export TMUX_PICKER_HOST={shlex.quote(host)} '
             '&& exec tmux attach-session -t "=bn"; '
             'fi; exec "${SHELL:-/bin/sh}" -l',
         ]

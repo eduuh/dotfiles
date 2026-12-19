@@ -27,5 +27,5 @@ def handle_result(args, answer, target_window_id, boss):
     window = boss.window_id_map.get(target_window_id)
     boss.call_remote_control(window, (
         "launch", "--type=tab",
-        "python3", str(Path.home() / ".config/kitty/tmux-picker.py"),
+        "python3", str(Path.home() / ".config/kitty/tmux-picker.py"), "--kitty",
     ))
