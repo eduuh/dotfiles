@@ -184,12 +184,46 @@ install_arch_specific_packages() {
     run_or_track "screenshots-sync" "$HOME/.bin/screenshots-sync"
 }
 
+install_rscode() {
+    if pacman -Q rscode &> /dev/null && [[ "$(pacman -Q rscode | awk '{print $2}')" == "${RSCODE_VERSION}"-* ]]; then
+        echo "RSCode ${RSCODE_VERSION} is already installed."
+        return 0
+    fi
+
+    # Upstream's own package: the AUR `rscode` compiles from source and `rscode-bin` is orphaned.
+    local arch sha
+    case "$(uname -m)" in
+        x86_64)  arch=x64;   sha="$RSCODE_SHA256_X64" ;;
+        aarch64) arch=arm64; sha="$RSCODE_SHA256_ARM64" ;;
+        *) track_failure "rscode" "Unsupported architecture: $(uname -m)"; return 1 ;;
+    esac
+    local asset="RSCode-${RSCODE_VERSION}-linux-${arch}.pacman"
+    local tmpdir
+    tmpdir=$(mktemp -d)
+    trap 'rm -rf "$tmpdir"' RETURN
+
+    echo "Installing RSCode ${RSCODE_VERSION}..."
+    if ! curl -fL "https://github.com/rokartur/rscode/releases/download/v${RSCODE_VERSION}/${asset}" -o "$tmpdir/$asset"; then
+        track_failure "rscode" "Failed to download $asset"
+        return 1
+    fi
+    if ! echo "$sha  $tmpdir/$asset" | sha256sum -c --quiet -; then
+        track_failure "rscode" "Checksum mismatch for $asset"
+        return 1
+    fi
+    sudo pacman -U --noconfirm --needed "$tmpdir/$asset" || {
+        track_failure "rscode" "Failed to install $asset"
+        return 1
+    }
+}
+
 setup_arch() {
     install_nvm
     install_neovim
     install_fzf
 
     install_lazygit
+    install_rscode
     install_claude_code
     install_copilot_cli
     install_playwright
