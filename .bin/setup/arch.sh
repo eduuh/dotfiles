@@ -145,6 +145,7 @@ install_arch_specific_packages() {
         bubblewrap socat strace shfmt
         podman icu krb5 openssl zlib
         kdenlive obs-studio thunderbird claude-desktop blender uv
+        t3code-bin           # T3 Code: desktop GUI for coding agents
         winbox               # MikroTik RouterOS GUI configurator (native WinBox 4)
         sops age             # encrypted secrets in the homelab repo
         gitleaks             # secret scan in the homelab pre-commit hook
