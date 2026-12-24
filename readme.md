@@ -171,17 +171,23 @@ CLI**, then run:
 gh-ssh-eduuh
 ```
 
-It creates the `GitHub eduuh` SSH key item in your Personal (or Private)
-vault the first time, and reuses it on every later machine. The private key
-never leaves 1Password. The script writes only per-machine files:
+It creates the `GitHub eduuh` SSH key item in vault `agent-dev` the first
+time, and reuses it on every later machine. `opa-agent` loads that key, the
+signing key and the homelab device keys into memory once per boot, so using
+them never prompts, also on a machine you reach remotely. Run
+`opa-agent --reload` after changing a key. Keys in your Personal (or Private)
+vault still ask for approval. The script writes only per-machine files:
 
-- `~/.ssh/config`: a `github-eduuh` host that uses the 1Password agent
-- `~/.config/bn/gitconfig-ssh`: rewrites `github.com/eduuh/` remotes to that host
+- `~/.ssh/config`: a `github-eduuh` host, and `opa-agent` for it and the
+  homelab devices, with the 1Password agent as fallback
+- `~/.config/bn/gitconfig-ssh`: rewrites `github.com/eduuh/` and
+  `eduuh-private/` remotes to that host
 - `~/.config/bn/gitconfig-signing`: signs commits and tags through
   `git-sign`, with the `Git signing (agent)` key from vault `agent-dev`, so
   signing never prompts. Turn it off on a machine with `commit.gpgsign = false`
   in `~/.gitconfig-local`.
-- `~/.config/1Password/ssh/agent.toml`: serves your vault and `homelab-ops`.
+- `~/.config/1Password/ssh/agent.toml`: serves your vault, `homelab-ops` and
+  `agent-dev`.
 - the agent token: a read-only service account `agent-<host>` (vaults
   `homelab-ops`, `agent-dev`, `dev`), stored in the login keyring (Keychain on
   macOS). `opa`, `git-sign` and the homelab helper use it, so agents read

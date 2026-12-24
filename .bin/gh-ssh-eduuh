@@ -1,14 +1,15 @@
 #!/bin/zsh
 # gh-ssh-eduuh - the personal GitHub account's (eduuh) SSH key, kept in 1Password.
 #
-# The private key is generated inside 1Password and never touches disk: 1Password's SSH
-# agent signs for it, after an approval in the app. The same item serves every machine,
-# so a new machine needs this script, not a key copy. Two keys:
-#   - auth:    "GitHub eduuh" (Private) - ssh/git to the host alias `github-eduuh`; git
-#              rewrites github.com/eduuh/ to it. Approved in the app, as before.
-#   - signing: "Git signing (agent)" (agent-dev) - git signs commits and tags through
-#              .bin/git-sign, which loads it via opa, so signing never prompts. Signing
-#              only: it cannot push or log in anywhere.
+# The private key is generated inside 1Password and never touches disk. The same item serves
+# every machine, so a new machine needs this script, not a key copy. Two keys, both in vault
+# agent-dev, which .bin/opa-agent loads into memory so using them never prompts:
+#   - auth:    "GitHub eduuh" - ssh/git to the host alias `github-eduuh`; git rewrites
+#              eduuh's github.com remotes to it. While the item is still in Private it
+#              works through 1Password's own agent, with an approval in the app.
+#   - signing: "Git signing (agent)" - git signs commits and tags through .bin/git-sign.
+#              Signing only: it cannot push or log in anywhere.
+# The homelab devices' keys (vault homelab-ops) are served the same way.
 #
 # ~/.ssh/id_ed25519 may sit on the work account, so eduuh's key is picked out of the agent
 # by its public half (IdentityFile *.pub + IdentitiesOnly).
@@ -29,6 +30,7 @@ EMAIL="31909722+eduuh@users.noreply.github.com"
 ALIAS="github-eduuh"
 TITLE="GitHub eduuh"
 PUB="$HOME/.ssh/id_ed25519_eduuh.pub"
+HOMELAB_HOSTS="10.10.0.1,10.10.0.2,10.10.0.100,10.10.0.110"   # OPNsense, Proxmox, hEX, Solar Pi
 SIGN_VAULT="agent-dev"
 SIGN_TITLE="Git signing (agent)"
 SIGN_PUB="$HOME/.ssh/id_ed25519_eduuh_signing.pub"
@@ -62,10 +64,10 @@ VAULT="${OP_SSH_VAULT:-$(op vault list --format=json | jq -r '.[].name' |
 [ -n "$VAULT" ] || die "No Personal/Private vault found; set OP_SSH_VAULT."
 
 # 1Password's SSH agent serves only the vaults agent.toml lists: your own keys, and the
-# homelab device keys (vault homelab-ops). Appends what is missing; never rewrites.
+# keys opa-agent serves, as its fallback. Appends what is missing; never rewrites.
 AGENT_TOML="$HOME/.config/1Password/ssh/agent.toml"
 mkdir -p "${AGENT_TOML:h}"
-for v in "$VAULT" homelab-ops; do
+for v in "$VAULT" homelab-ops "$SIGN_VAULT"; do
   grep -qxF "vault = \"$v\"" "$AGENT_TOML" 2>/dev/null ||
     printf '[[ssh-keys]]\nvault = "%s"\n\n' "$v" >> "$AGENT_TOML"
 done
@@ -95,26 +97,39 @@ else
   echo "OK: created service account $AGENT_SA; opa no longer prompts"
 fi
 
-if ! op item get "$TITLE" --vault "$VAULT" >/dev/null 2>&1; then
-  op item create --category=ssh --title="$TITLE" --vault="$VAULT" --ssh-generate-key=ed25519 >/dev/null
-  echo "generated '$TITLE' in 1Password vault $VAULT"
+KEY_VAULT="$SIGN_VAULT"
+if op item get "$TITLE" --vault "$KEY_VAULT" >/dev/null 2>&1; then
+  :
+elif op item get "$TITLE" --vault "$VAULT" >/dev/null 2>&1; then
+  KEY_VAULT="$VAULT"
+  echo "'$TITLE' is in $VAULT, so git still prompts. Move it to $SIGN_VAULT in the 1Password app, then re-run."
+else
+  op item create --category=ssh --title="$TITLE" --vault="$KEY_VAULT" --ssh-generate-key=ed25519 >/dev/null
+  echo "generated '$TITLE' in 1Password vault $KEY_VAULT"
 fi
 
 mkdir -p "$HOME/.ssh" "$HOME/.config/bn"
 chmod 700 "$HOME/.ssh"
-op read "op://$VAULT/$TITLE/public key" > "$PUB"
+op read "op://$KEY_VAULT/$TITLE/public key" > "$PUB"
 chmod 644 "$PUB"
 KEY=$(cut -d' ' -f1,2 "$PUB")
 
 SSH_AUTH_SOCK="$SOCK" ssh-add -L 2>/dev/null | grep -qF "$KEY" ||
-  die "1Password's agent doesn't offer '$TITLE'. Unlock 1Password; if it still doesn't, add vault $VAULT to ~/.config/1Password/ssh/agent.toml."
+  die "1Password's agent doesn't offer '$TITLE'. Unlock 1Password; if it still doesn't, add vault $KEY_VAULT to ~/.config/1Password/ssh/agent.toml."
 
 # (Re)write the alias block at the top: ssh uses the first match per option. IdentityAgent
-# pins it to 1Password even for programs that never saw SSH_AUTH_SOCK.
+# pins it to 1Password even for programs that never saw SSH_AUTH_SOCK. The Match comes
+# before it, so opa-agent's keys win whenever they load.
 touch "$SSH_CONFIG"; chmod 600 "$SSH_CONFIG"
 tmp=$(mktemp)
 {
   echo "$MARK_BEGIN"
+  if [ "$KEY_VAULT" = "$SIGN_VAULT" ]; then
+    echo "Match originalhost $ALIAS,$HOMELAB_HOSTS exec \"$HOME/.bin/opa-agent\""
+  else
+    echo "Match originalhost $HOMELAB_HOSTS exec \"$HOME/.bin/opa-agent\""
+  fi
+  echo "  IdentityAgent $HOME/.ssh/opa-agent.sock"
   echo "Host $ALIAS"
   echo "  HostName github.com"
   echo "  User git"
@@ -152,6 +167,9 @@ if [ "$who" = "$ACCOUNT" ]; then
 [url "git@$ALIAS:$ACCOUNT/"]
 	insteadOf = https://github.com/$ACCOUNT/
 	insteadOf = git@github.com:$ACCOUNT/
+[url "git@$ALIAS:$ACCOUNT-private/"]
+	insteadOf = https://github.com/$ACCOUNT-private/
+	insteadOf = git@github.com:$ACCOUNT-private/
 EOF
   echo "OK: $ALIAS authenticates as $ACCOUNT"
 else
