@@ -176,9 +176,7 @@ vault the first time, and reuses it on every later machine. The private key
 never leaves 1Password. The script writes only per-machine files:
 
 - `~/.ssh/config`: a `github-eduuh` host that uses the 1Password agent
-- `~/.config/bn/gitconfig-ssh`: when `gh` is signed in as eduuh, sends eduuh's
-  repos over https with its token, so pushes never prompt; otherwise rewrites
-  `github.com/eduuh/` remotes to that host
+- `~/.config/bn/gitconfig-ssh`: rewrites `github.com/eduuh/` remotes to that host
 - `~/.config/bn/gitconfig-signing`: signs commits and tags through
   `git-sign`, with the `Git signing (agent)` key from vault `agent-dev`, so
   signing never prompts. Turn it off on a machine with `commit.gpgsign = false`
@@ -189,9 +187,10 @@ never leaves 1Password. The script writes only per-machine files:
   macOS). `opa`, `git-sign` and the homelab helper use it, so agents read
   1Password without a dialog. Plain `op` still asks.
 
-When `gh` is signed in as eduuh, the script also adds the signing key to
-GitHub, which needs `gh auth refresh -h github.com -s admin:ssh_signing_key`
-once. Otherwise it prints the public keys to add by hand.
+When `gh` is signed in as eduuh, the script also adds the key to GitHub as an
+authentication key and a signing key. Adding the signing key needs
+`gh auth refresh -h github.com -s admin:ssh_signing_key` once. Otherwise
+it prints the public key to add by hand.
 
 `.zshenv` points `SSH_AUTH_SOCK` at the 1Password agent, so every `ssh` and
 `git` call, including agents' tool calls, asks 1Password before using a key.

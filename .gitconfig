@@ -37,9 +37,8 @@
 [include]
 	path = ~/.gitconfig-local
 
-# Personal repos go over https with gh's token, or over SSH with an eduuh-only key where gh
-# is on another account. .bin/gh-ssh-eduuh writes this per-machine file; git ignores the
-# include when absent.
+# Personal repos go over SSH with an eduuh-only key. .bin/gh-ssh-eduuh writes this
+# per-machine file once the key authenticates; git ignores the include when absent.
 [include]
 	path = ~/.config/bn/gitconfig-ssh
 
