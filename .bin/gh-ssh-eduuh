@@ -4,8 +4,9 @@
 # The private key is generated inside 1Password and never touches disk: 1Password's SSH
 # agent signs for it, after an approval in the app. The same item serves every machine,
 # so a new machine needs this script, not a key copy. Two keys:
-#   - auth:    "GitHub eduuh" (Private) - ssh/git to the host alias `github-eduuh`; git
-#              rewrites github.com/eduuh/ to it. Approved in the app, as before.
+#   - auth:    "GitHub eduuh" (Private) - ssh to the host alias `github-eduuh`, approved
+#              in the app. Git uses it only where gh is not signed in as eduuh; where it
+#              is, eduuh's repos go over https with gh's token, so pushes never prompt.
 #   - signing: "Git signing (agent)" (agent-dev) - git signs commits and tags through
 #              .bin/git-sign, which loads it via opa, so signing never prompts. Signing
 #              only: it cannot push or log in anywhere.
@@ -136,17 +137,16 @@ greeting() {
     sed -n 's/^Hi \([^!]*\)!.*/\1/p' || true
 }
 
-# gh adds the keys when it is signed in as eduuh; otherwise they are added by hand.
 gh_is_account() { command -v gh >/dev/null && [ "$(gh api user -q .login 2>/dev/null)" = "$ACCOUNT" ]; }
 
-who=$(greeting)
-if [ "$who" != "$ACCOUNT" ] && gh_is_account &&
-   gh ssh-key add "$PUB" --type authentication --title "1Password: $TITLE" >/dev/null 2>&1; then
-  echo "added the auth key to github.com/$ACCOUNT"
-  who=$(greeting)
-fi
-
-if [ "$who" = "$ACCOUNT" ]; then
+if gh_is_account; then
+  # Only eduuh's owners: other git@github.com remotes may belong to a work account's key.
+  for owner in "$ACCOUNT" "$ACCOUNT-private"; do
+    printf '[url "https://github.com/%s/"]\n' "$owner"
+    printf '\tinsteadOf = git@%s:%s/\n' "$ALIAS" "$owner" github.com "$owner"
+  done > "$GIT_INCLUDE"
+  echo "OK: git reaches $ACCOUNT's repos over https with gh's token (no prompt)"
+elif who=$(greeting); [ "$who" = "$ACCOUNT" ]; then
   # Written only once the key works, so an unregistered key never breaks https git.
   cat > "$GIT_INCLUDE" <<EOF
 [url "git@$ALIAS:$ACCOUNT/"]
@@ -156,7 +156,7 @@ EOF
   echo "OK: $ALIAS authenticates as $ACCOUNT"
 else
   rm -f "$GIT_INCLUDE"
-  echo "Auth key not on $ACCOUNT yet (ssh says: '${who:-no greeting}'). Add it at"
+  echo "Auth key not on $ACCOUNT yet (ssh says: '${who:-no greeting}'). Sign gh in as $ACCOUNT, or add it at"
   echo "  https://github.com/settings/ssh/new  (Key type: Authentication), then re-run:"
   echo; cat "$PUB"; echo
 fi
