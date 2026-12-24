@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# opa-agent - an ssh-agent holding the SSH keys agents may use, so ssh and git never prompt.
+#
+#   opa-agent            make sure the keys are loaded (used by ssh's `Match exec`)
+#   opa-agent --reload   read them again, after adding or rotating a key in 1Password
+#
+# Loads every SSH Key item in the vaults below through opa, once per boot. The keys stay in
+# the agent's memory and never touch disk; only the socket is a file. Fails when there is no
+# opa token, and the callers then fall back to 1Password's own agent and its approval.
+set -euo pipefail
+
+vaults=(homelab-ops agent-dev)
+export SSH_AUTH_SOCK="$HOME/.ssh/opa-agent.sock"
+
+rc=0
+ssh-add -l >/dev/null 2>&1 || rc=$?   # 0 loaded, 1 empty, 2 no agent
+[ "$rc" = 0 ] && [ "${1:-}" != --reload ] && exit 0
+
+refs=$(for v in "${vaults[@]}"; do
+  opa item list --vault "$v" --categories "SSH Key" --format json |
+    jq -r '.[] | "op://\(.vault.id)/\(.id)/private key?ssh-format=openssh"'
+done)
+[ -n "$refs" ] || { echo "opa-agent: no SSH keys found" >&2; exit 1; }
+
+if [ "$rc" = 2 ]; then
+  rm -f "$SSH_AUTH_SOCK"
+  (umask 077 && ssh-agent -a "$SSH_AUTH_SOCK" >/dev/null)
+fi
+ssh-add -qD 2>/dev/null
+
+pids=()
+while IFS= read -r ref; do
+  (opa read "$ref" | ssh-add -q - 2>/dev/null) </dev/null &
+  pids+=($!)
+done <<< "$refs"
+failed=0
+for p in "${pids[@]}"; do wait "$p" || failed=1; done
+# A partial set would look loaded until the next boot.
+[ "$failed" = 0 ] || { ssh-add -qD 2>/dev/null; echo "opa-agent: could not load every key" >&2; exit 1; }
