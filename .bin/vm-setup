@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# vm-setup - set up a headless Ubuntu/Debian VM from this desktop.
+#
+#   vm-setup user@host [prep.sh flags, e.g. --personal or --profile core]
+#
+# The VM needs ssh access and sudo, nothing else. Its only credential is a fine-grained
+# GitHub token, read here with opa and piped into gh there. VM_GITHUB_TOKEN_REF overrides
+# where the token is read from.
+set -euo pipefail
+
+ref="${VM_GITHUB_TOKEN_REF:-op://dev/github-vm/credential}"
+die() { echo "vm-setup: $*" >&2; exit 1; }
+
+case "${1:-}" in ""|-*) die "usage: vm-setup user@host [--personal] [--profile <tier>]" ;; esac
+host="$1"; shift
+flags="--headless"
+for a in "$@"; do flags+=" $(printf %q "$a")"; done
+repo="$(dirname "$(readlink -f "$0")")/.."
+
+token=$(opa read "$ref") || die "no token at $ref; see 'Headless VMs' in the dotfiles readme"
+
+# A terminal the VM has no terminfo for (kitty, ghostty) stops tmux from starting there.
+export TERM=xterm-256color
+
+echo "→ $host: bootstrap and prep"
+ssh "$host" 'mkdir -p ~/.cache && cat > ~/.cache/dotfiles-bootstrap.sh' < "$repo/bootstrap.sh"
+ssh -t "$host" "bash ~/.cache/dotfiles-bootstrap.sh $flags --prep-only"
+
+echo "→ $host: GitHub sign-in"
+printf '%s\n' "$token" |
+  ssh "$host" 'gh auth login --hostname github.com --git-protocol https --with-token'
+
+# In tmux, so a dropped connection does not kill the install.
+echo "→ $host: install (tmux session 'setup'; exit the shell at the end to leave)"
+ssh -t "$host" "command -v tmux >/dev/null || sudo apt-get install -y tmux
+tmux new-session -A -s setup 'zsh ~/projects/worktree/dotfiles/main/prep.sh $flags; exec zsh -l'"

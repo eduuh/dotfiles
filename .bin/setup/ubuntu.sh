@@ -38,15 +38,23 @@ install_ubuntu_specific_packages() {
 
     local ubuntu_packages=(
         manpages-dev man-db manpages-posix-dev
-        libsecret-1-dev gnome-keyring default-jre libgbm-dev
-        # Clipboard bridge. nvim sets clipboard=unnamedplus, which silently drops
-        # every yank unless a provider exists; under WSLg wl-copy/wl-paste sync
-        # both ways with the Windows clipboard. xclip is the X11 fallback.
-        wl-clipboard xclip
+        libsecret-1-dev libgbm-dev
         # libicu for .NET tools. The Dev Tunnels CLI (workspan's tunnel mesh) dies at start with
         # "Couldn't find a valid ICU package" without it; libicu-dev pulls the right libicuNN.
         libicu-dev
     )
+    # HEADLESS comes from the prep marker.
+    if [[ "${HEADLESS:-false}" == "true" ]]; then
+        ubuntu_packages+=(default-jre-headless)
+    else
+        ubuntu_packages+=(
+            gnome-keyring default-jre
+            # Clipboard bridge. nvim sets clipboard=unnamedplus, which silently drops
+            # every yank unless a provider exists; under WSLg wl-copy/wl-paste sync
+            # both ways with the Windows clipboard. xclip is the X11 fallback.
+            wl-clipboard xclip
+        )
+    fi
 
     for pkg in "${ubuntu_packages[@]}"; do
         if ! dpkg -s "$pkg" &> /dev/null; then
@@ -85,7 +93,8 @@ install_ubuntu_specific_packages() {
 # workspan's Dev Tunnel SSH jobs (workspan run tunnel-host / tunnel-connect) need the sshd
 # binary, but run their own key-only sshd on 127.0.0.1:2222 behind the tunnel.
 # The system ssh service stays disabled: under WSL mirrored networking a port-22
-# listener would be exposed on the Windows host's network.
+# listener would be exposed on the Windows host's network. Outside WSL, a service that is
+# already on is left alone: on a VM it is the way in.
 setup_openssh_server() {
     if ! command -v apt-get >/dev/null 2>&1 || ! command -v systemctl >/dev/null 2>&1 \
         || [[ "$(ps -p 1 -o comm=)" != "systemd" ]]; then
@@ -95,6 +104,12 @@ setup_openssh_server() {
 
     local -a units=(ssh.service)
     systemctl cat ssh.socket &> /dev/null && units+=(ssh.socket)
+
+    if ! _is_wsl && { systemctl is-enabled --quiet "${units[@]}" 2>/dev/null \
+        || systemctl is-active --quiet "${units[@]}" 2>/dev/null; }; then
+        echo "The ssh service is on; leaving it."
+        return 0
+    fi
 
     if dpkg -s openssh-server &> /dev/null \
         && ! systemctl is-enabled --quiet "${units[@]}" 2>/dev/null \

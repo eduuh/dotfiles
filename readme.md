@@ -107,6 +107,25 @@ them up automatically.
 
 On macOS, all Homebrew packages are managed via a [`Brewfile`](Brewfile).
 
+### Headless VMs
+
+For an Ubuntu or Debian VM you can already ssh to, run this on the desktop:
+
+```bash
+vm-setup user@host               # add --personal for the public personal repos too
+```
+
+It installs the `dev` profile without desktop packages, signs `gh` in on the VM and
+clones the repos over https. The VM gets no 1Password access and no SSH key, so its
+commits are unsigned. The install runs in the VM's tmux session `setup`; after a dropped
+connection, run the same command again to reattach.
+
+Once, before the first VM: create a [fine-grained token](https://github.com/settings/personal-access-tokens/new)
+owned by `eduuh` with read and write access to Contents and Pull requests, and save it in
+1Password as item `github-vm`, field `credential`, vault `dev`. To rotate it, update the
+item and re-run `vm-setup`. Repos owned by `eduuh-private` need a token of their own, so
+their clones are reported as failed.
+
 ### Claude Desktop
 
 Arch setup installs `claude-desktop`; macOS installs the `claude` Homebrew cask.
