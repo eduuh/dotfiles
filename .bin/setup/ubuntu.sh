@@ -8,7 +8,8 @@ update_system() {
     if ! sudo apt-get upgrade -y; then
         track_failure "apt" "Failed to upgrade packages"
     fi
-    if ! sudo apt-get install software-properties-common -y; then
+    # Debian 13 dropped it; it is only here for Ubuntu's PPAs.
+    if [[ "$(detect_distro)" != debian ]] && ! sudo apt-get install software-properties-common -y; then
         track_failure "apt" "Failed to install software-properties-common"
     fi
 }
