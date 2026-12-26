@@ -154,7 +154,6 @@ install_arch_specific_packages() {
         displaylink          # ThinkPad Hybrid USB-C dock monitors (pulls evdi-dkms)
         google-chrome
         tailscale            # mesh VPN between my machines
-        syncthing            # screenshots -> homelab Immich (.bin/screenshots-sync)
     )
 
     for pkg in "${arch_packages[@]}"; do
@@ -182,7 +181,6 @@ install_arch_specific_packages() {
     run_or_track "helium" remove_helium_browser
     run_or_track "other-browsers" remove_other_browsers
     run_or_track "default-browser" setup_default_browser
-    run_or_track "screenshots-sync" "$HOME/.bin/screenshots-sync"
 }
 
 install_rscode() {
