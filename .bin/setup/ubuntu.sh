@@ -37,12 +37,14 @@ install_ubuntu_specific_packages() {
     echo "Installing Ubuntu-specific packages..."
 
     local ubuntu_packages=(
-        manpages-dev man-db manpages-posix-dev
+        manpages-dev man-db
         libsecret-1-dev libgbm-dev
         # libicu for .NET tools. The Dev Tunnels CLI (workspan's tunnel mesh) dies at start with
         # "Couldn't find a valid ICU package" without it; libicu-dev pulls the right libicuNN.
         libicu-dev
     )
+    # Debian ships it in non-free, which is off by default.
+    [[ "$(detect_distro)" == debian ]] || ubuntu_packages+=(manpages-posix-dev)
     # HEADLESS comes from the prep marker.
     if [[ "${HEADLESS:-false}" == "true" ]]; then
         ubuntu_packages+=(default-jre-headless)
