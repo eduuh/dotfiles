@@ -40,6 +40,7 @@ install_ubuntu_specific_packages() {
     local ubuntu_packages=(
         manpages-dev man-db
         libsecret-1-dev libgbm-dev
+        libreadline-dev  # lazy.nvim builds its own Lua 5.1 for rest.nvim
         # libicu for .NET tools. The Dev Tunnels CLI (workspan's tunnel mesh) dies at start with
         # "Couldn't find a valid ICU package" without it; libicu-dev pulls the right libicuNN.
         libicu-dev
