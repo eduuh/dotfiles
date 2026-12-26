@@ -5,7 +5,10 @@
 # profile selection — so the long install (Phase 2) can run fully unattended.
 # After prep writes its "ready" marker, you can walk away from setup.sh.
 #
-#   ./prep.sh [--profile core|dev|desktop] [--personal]
+#   ./prep.sh [--profile core|dev|desktop] [--personal] [--headless]
+#
+# --headless is for a VM with no desktop or 1Password: dev profile, no SSH key, GitHub
+# over https with a gh token. Run .bin/vm-setup on the desktop rather than this by hand.
 #
 # --personal is not used by prep itself; it is forwarded verbatim to
 # setup.sh so the whole install is ONE command from bootstrap.sh onward.
@@ -39,19 +42,36 @@ default_profile() {
   esac
 }
 
+# Headless GitHub access. Every github.com URL goes over https through gh. Written to git's
+# XDG config because ~/.gitconfig is a stow target that does not exist yet.
+setup_headless_github() {
+  "$SCRIPT_DIR/.bin/gh-keys" --deps-only || return 1
+  local cfg="$HOME/.config/git/config"
+  mkdir -p "${cfg:h}" || return 1
+  git config --file "$cfg" url.https://github.com/.insteadOf git@github.com: || return 1
+  git config --file "$cfg" credential.https://github.com.helper '!gh auth git-credential' || return 1
+  gh auth token -u "$GH_PERSONAL_ACCOUNT" &>/dev/null && return 0
+  echo "gh is not signed in as $GH_PERSONAL_ACCOUNT yet (vm-setup does this next)."
+  [[ "$1" == "prep-only" ]]
+}
+
 main() {
-  local target profile="" arg_profile="" run_setup=true
+  local target profile="" arg_profile="" run_setup=true headless=false
   # Forward setup-only flags so the one-command bootstrap preserves them.
   local -a setup_args=()
+  # A headless machine stays one when prep is re-run without the flag.
+  grep -qxF 'HEADLESS=true' "$READY_MARKER" 2>/dev/null && headless=true
 
   # --- parse args ---
   #   --profile <tier>  override the profile (core|dev|desktop)
   #   --prep-only       stop after prep; don't chain into setup.sh
+  #   --headless        VM without a desktop or 1Password
   #   --personal        forwarded to setup.sh untouched
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --profile)   arg_profile="$2"; shift 2 ;;
       --profile=*) arg_profile="${1#*=}"; shift ;;
+      --headless)  headless=true; shift ;;
       --prep-only) run_setup=false; shift ;;
       --personal)  setup_args+=("$1"); shift ;;
       *)           shift ;;
@@ -59,10 +79,10 @@ main() {
   done
 
   target=$(detect_target)
-  profile="${arg_profile:-${PROFILE:-$(default_profile "$target")}}"
+  profile="${arg_profile:-${PROFILE:-$([[ "$headless" == true ]] && echo dev || default_profile "$target")}}"
 
   echo "────────────────────────────────────────"
-  echo " Phase 1 · prep   target=$target  profile=$profile"
+  echo " Phase 1 · prep   target=$target  profile=$profile  headless=$headless"
   echo "────────────────────────────────────────"
 
   # 1. Cache sudo credentials so Phase 2 never prompts. Skip on codespace / root.
@@ -74,6 +94,10 @@ main() {
   # 2. GitHub auth + SSH key — the part that needs you. Codespaces are pre-authed.
   if [[ "$target" == "codespace" ]]; then
     echo "→ Codespace detected — GitHub auth already provided, skipping gh-keys."
+  elif [[ "$headless" == "true" ]]; then
+    echo "→ Headless: GitHub over https with a gh token, no SSH key."
+    setup_headless_github "$([[ "$run_setup" == true ]] || echo prep-only)" ||
+      track_failure "github" "headless GitHub setup incomplete; run vm-setup from the desktop"
   elif [[ -x "$SCRIPT_DIR/.bin/gh-keys" ]]; then
     echo "→ Setting up GitHub CLI + SSH keys…"
     # GH_PERSONAL_ACCOUNT (from common.sh) owns personal-notes, which the rest of
@@ -90,6 +114,7 @@ main() {
   {
     echo "TARGET=$target"
     echo "PROFILE=$profile"
+    echo "HEADLESS=$headless"
   } > "$READY_MARKER"
   echo "→ Wrote $READY_MARKER"
 

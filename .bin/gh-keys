@@ -370,6 +370,8 @@ main() {
   print_status "Starting GitHub SSH setup script..."
 
   install_dependencies
+  # A headless VM signs in with a token instead (prep.sh --headless), so it stops here.
+  [ "${1:-}" = "--deps-only" ] && return 0
   configure_ssh
   setup_github
 
@@ -383,4 +385,4 @@ main() {
   print_success "✅ You can now clone repositories using SSH"
 }
 
-main
+main "$@"

@@ -2081,7 +2081,8 @@ setup_sudo_timestamp() {
     tmp=$(mktemp) || return 1
     printf 'Defaults timestamp_type=global\nDefaults timestamp_timeout=60\n' > "$tmp"
     if sudo cmp -s "$tmp" "$dest"; then rm -f "$tmp"; return 0; fi
-    if ! visudo -cf "$tmp" > /dev/null; then
+    # sudo: Debian keeps /usr/sbin off a user's PATH.
+    if ! sudo visudo -cf "$tmp" > /dev/null; then
         rm -f "$tmp"; track_failure "sudo-timestamp" "visudo rejected $dest"; return 1
     fi
     sudo install -m 0440 -o 0 -g 0 "$tmp" "$dest"
