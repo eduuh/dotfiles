@@ -178,10 +178,10 @@ Helium (`helium-browser-bin`) and deletes its profile wherever it is still prese
 Google Chrome (`google-chrome`, AUR) launch flags are stowed from
 [`config/stow/google-chrome/.config/chrome-flags.conf`](config/stow/google-chrome/.config/chrome-flags.conf).
 
-### 1Password: SSH keys, commit signing and secrets
+### 1Password: SSH keys and secrets
 
-1Password holds the SSH keys, signs commits and serves secrets to scripts and
-agents. Setup installs the app and the `op` CLI (`1password` and
+1Password holds the SSH keys and serves secrets to scripts and agents. Commits are
+signed with a key of each machine's own, so that never waits for 1Password. Setup installs the app and the `op` CLI (`1password` and
 `1password-cli` on Arch, the casks on macOS). In the app, turn on
 **Settings > Developer > Use the SSH agent** and **Integrate with 1Password
 CLI**, then run:
@@ -191,8 +191,8 @@ gh-ssh-eduuh
 ```
 
 It creates the `GitHub eduuh` SSH key item in vault `agent-dev` the first
-time, and reuses it on every later machine. `opa-agent` loads that key, the
-signing key and the homelab device keys into memory once per boot, so using
+time, and reuses it on every later machine. `opa-agent` loads that key
+and the homelab device keys into memory once per boot, so using
 them never prompts, also on a machine you reach remotely. Run
 `opa-agent --reload` after changing a key, or when 1Password's daily request limit
 (`opa service-account ratelimit`) is used up: it then asks for one approval in the
@@ -202,15 +202,14 @@ app. Keys in your Personal (or Private) vault still ask for approval every time.
   homelab devices, with the 1Password agent as fallback
 - `~/.config/bn/gitconfig-ssh`: rewrites `github.com/eduuh/` and
   `eduuh-private/` remotes to that host
-- `~/.config/bn/gitconfig-signing`: signs commits and tags through
-  `git-sign`, with the `Git signing (agent)` key from vault `agent-dev`, so
-  signing never prompts. Turn it off on a machine with `commit.gpgsign = false`
+- `~/.ssh/id_ed25519_signing_<host>` and `~/.config/bn/gitconfig-signing`: the
+  machine's signing key, and git signing commits and tags with it. Turn it off on a machine with `commit.gpgsign = false`
   in `~/.gitconfig-local`.
 - `~/.config/1Password/ssh/agent.toml`: serves your vault, `homelab-ops` and
   `agent-dev`.
 - the agent token: a read-only service account `agent-<host>` (vaults
   `homelab-ops`, `agent-dev`, `dev`), stored in the login keyring (Keychain on
-  macOS). `opa`, `git-sign` and the homelab helper use it, so agents read
+  macOS). `opa` and the homelab helper use it, so agents read
   1Password without a dialog. Plain `op` still asks.
 
 When `gh` is signed in as eduuh, the script also adds the key to GitHub as an
@@ -250,7 +249,7 @@ VPN connection, auto-connect and kill switch choices stay manual.
 ### Startup apps on Linux
 
 Only Tailscale and 1Password start at login. 1Password stays because its SSH
-agent signs git commits. Every setup run deletes any other entry in
+agent holds the login keys. Every setup run deletes any other entry in
 `~/.config/autostart`, so turning on "start at login" in another app lasts
 only until the next run.
 
@@ -445,7 +444,7 @@ It also deletes this machine's SSH key from GitHub (`--keep-github-key` to skip)
 - **`tat`** — Tmux session picker (provided by the [`workspan`](https://github.com/eduuh/workspan) repo, installed via its `install.sh`)
 - **`wt`** — Git worktree manager for bare repos (`wt clone`, `wt add`, `wt list`, `wt remove`)
 - **`workspan`** (`ws`) — Task, worktree and agent manager; also owns the tmux config (an external setup repo, no longer a submodule)
-- **`gh-ssh-eduuh`** — Set up the 1Password-held SSH key for GitHub auth and commit signing
+- **`gh-ssh-eduuh`** — Set up this machine's commit signing key and the 1Password-held SSH key for GitHub
 - **Tmux** (`Ctrl+Space` prefix) — keybinding reference now lives in the workspan repo: [`config/workflow/docs/tmux.md`](https://github.com/eduuh/workspan/blob/main/config/workflow/docs/tmux.md)
 
 ## Codespaces
