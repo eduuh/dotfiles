@@ -1,14 +1,13 @@
 #!/bin/zsh
-# gh-ssh-eduuh - the personal GitHub account's (eduuh) SSH key, kept in 1Password.
+# gh-ssh-eduuh - the personal GitHub account's (eduuh) SSH keys.
 #
-# The private key is generated inside 1Password and never touches disk. The same item serves
-# every machine, so a new machine needs this script, not a key copy. Two keys, both in vault
-# agent-dev, which .bin/opa-agent loads into memory so using them never prompts:
-#   - auth:    "GitHub eduuh" - ssh/git to the host alias `github-eduuh`; git rewrites
-#              eduuh's github.com remotes to it. While the item is still in Private it
-#              works through 1Password's own agent, with an approval in the app.
-#   - signing: "Git signing (agent)" - git signs commits and tags through .bin/git-sign.
-#              Signing only: it cannot push or log in anywhere.
+#   - signing: a key of this machine's own, in ~/.ssh. git signs commits and tags with it, also
+#              offline and while 1Password's daily request limit is used up. Signing only: it
+#              cannot push or log in anywhere. Set up first, so it needs no 1Password.
+#   - auth:    "GitHub eduuh" in 1Password vault agent-dev - ssh/git to the host alias
+#              `github-eduuh`; git rewrites eduuh's github.com remotes to it. .bin/opa-agent
+#              loads it into memory, so using it never prompts. While the item is still in
+#              Private it works through 1Password's own agent, with an approval in the app.
 # The homelab devices' keys (vault homelab-ops) are served the same way.
 #
 # ~/.ssh/id_ed25519 may sit on the work account, so eduuh's key is picked out of the agent
@@ -19,7 +18,7 @@
 #
 # Idempotent. Writes only per-machine files: ~/.ssh/config, ~/.ssh/id_ed25519_eduuh.pub,
 # ~/.ssh/allowed_signers and the two ~/.config/bn/gitconfig-* includes (git ignores them
-# when absent, so a machine without 1Password stays unsigned and on https).
+# when absent, so a machine without them stays unsigned and on https).
 #
 # Needs the 1Password app with Settings > Developer > "Use the SSH agent" and
 # "Integrate with 1Password CLI" turned on.
@@ -31,9 +30,8 @@ ALIAS="github-eduuh"
 TITLE="GitHub eduuh"
 PUB="$HOME/.ssh/id_ed25519_eduuh.pub"
 HOMELAB_HOSTS="10.10.0.*"   # the homelab LAN
-SIGN_VAULT="agent-dev"
-SIGN_TITLE="Git signing (agent)"
-SIGN_PUB="$HOME/.ssh/id_ed25519_eduuh_signing.pub"
+AGENT_VAULT="agent-dev"
+SIGN_KEY_FILE="$HOME/.ssh/id_ed25519_signing_$(hostname -s)"
 SSH_CONFIG="$HOME/.ssh/config"
 ALLOWED_SIGNERS="$HOME/.ssh/allowed_signers"
 GIT_INCLUDE="$HOME/.config/bn/gitconfig-ssh"
@@ -43,19 +41,55 @@ MARK_END="# <<< github-eduuh <<<"
 
 if [ "$(uname)" = Darwin ]; then
   SOCK="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
-  SIGNER="/Applications/1Password.app/Contents/MacOS/op-ssh-sign"
 else
   SOCK="$HOME/.1password/agent.sock"
-  SIGNER="/opt/1Password/op-ssh-sign"
 fi
 
 die() { echo "$*" >&2; exit 1; }
+
+# gh adds the keys when it is signed in as eduuh; otherwise they are added by hand.
+gh_is_account() { command -v gh >/dev/null && [ "$(gh api user -q .login 2>/dev/null)" = "$ACCOUNT" ]; }
+
+mkdir -p "$HOME/.ssh" "$HOME/.config/bn"
+chmod 700 "$HOME/.ssh"
+
+# Without a passphrase: agents commit unattended. The disk's encryption protects it, and a lost
+# machine's key is removed from GitHub by itself. Local signing works whether or not GitHub
+# knows the key; GitHub needs it as a *signing* key to show commits as Verified.
+[ -f "$SIGN_KEY_FILE" ] ||
+  ssh-keygen -q -t ed25519 -N "" -C "git signing ($(hostname -s))" -f "$SIGN_KEY_FILE"
+SIGN_KEY=$(cut -d' ' -f1,2 "$SIGN_KEY_FILE.pub")
+
+grep -qxF "$EMAIL namespaces=\"git\" $SIGN_KEY" "$ALLOWED_SIGNERS" 2>/dev/null ||
+  echo "$EMAIL namespaces=\"git\" $SIGN_KEY" >> "$ALLOWED_SIGNERS"
+cat > "$SIGN_INCLUDE" <<EOF
+[user]
+	signingkey = $SIGN_KEY_FILE
+[gpg]
+	format = ssh
+[gpg "ssh"]
+	allowedSignersFile = $ALLOWED_SIGNERS
+[commit]
+	gpgsign = true
+[tag]
+	gpgsign = true
+EOF
+echo "OK: git signs commits and tags with $SIGN_KEY_FILE"
+
+if gh_is_account && gh api user/ssh_signing_keys --jq '.[].key' 2>/dev/null | grep -qxF "$SIGN_KEY"; then
+  :
+elif gh_is_account && gh ssh-key add "$SIGN_KEY_FILE.pub" --type signing --title "$(hostname -s): git signing" >/dev/null 2>&1; then
+  echo "added the signing key to github.com/$ACCOUNT"
+else
+  echo "Signing key not on GitHub yet, so commits won't show Verified. Either run"
+  echo "  gh auth refresh -h github.com -s admin:ssh_signing_key && gh-ssh-eduuh"
+  echo "or add $SIGN_KEY_FILE.pub at https://github.com/settings/ssh/new (Key type: Signing)."
+fi
 
 command -v op >/dev/null || die "op (1Password CLI) is not installed."
 op vault list >/dev/null 2>&1 ||
   die "op can't reach 1Password. In the app: Settings > Developer > Integrate with 1Password CLI."
 [ -S "$SOCK" ] || die "No 1Password SSH agent at $SOCK. In the app: Settings > Developer > Use the SSH agent."
-[ -x "$SIGNER" ] || die "op-ssh-sign not found at $SIGNER."
 
 # The agent serves keys from the Personal/Private/Employee vault unless
 # ~/.config/1Password/ssh/agent.toml says otherwise; OP_SSH_VAULT picks another.
@@ -67,13 +101,13 @@ VAULT="${OP_SSH_VAULT:-$(op vault list --format=json | jq -r '.[].name' |
 # keys opa-agent serves, as its fallback. Appends what is missing; never rewrites.
 AGENT_TOML="$HOME/.config/1Password/ssh/agent.toml"
 mkdir -p "${AGENT_TOML:h}"
-for v in "$VAULT" homelab-ops "$SIGN_VAULT"; do
+for v in "$VAULT" homelab-ops "$AGENT_VAULT"; do
   grep -qxF "vault = \"$v\"" "$AGENT_TOML" 2>/dev/null ||
     printf '[[ssh-keys]]\nvault = "%s"\n\n' "$v" >> "$AGENT_TOML"
 done
 
-# The agent token: a read-only service account per machine (agent-<host>), so `opa`,
-# git-sign and the homelab helper read 1Password without an approval, and one machine
+# The agent token: a read-only service account per machine (agent-<host>), so `opa`
+# and the homelab helper read 1Password without an approval, and one machine
 # can be revoked alone. The token goes from op straight into the login keyring (macOS:
 # Keychain) and is never printed. Re-running after the token is lost needs the old
 # agent-<host> revoked first (1Password.com > Developer > Service Accounts).
@@ -97,19 +131,17 @@ else
   echo "OK: created service account $AGENT_SA; opa no longer prompts"
 fi
 
-KEY_VAULT="$SIGN_VAULT"
+KEY_VAULT="$AGENT_VAULT"
 if op item get "$TITLE" --vault "$KEY_VAULT" >/dev/null 2>&1; then
   :
 elif op item get "$TITLE" --vault "$VAULT" >/dev/null 2>&1; then
   KEY_VAULT="$VAULT"
-  echo "'$TITLE' is in $VAULT, so git still prompts. Move it to $SIGN_VAULT in the 1Password app, then re-run."
+  echo "'$TITLE' is in $VAULT, so git still prompts. Move it to $AGENT_VAULT in the 1Password app, then re-run."
 else
   op item create --category=ssh --title="$TITLE" --vault="$KEY_VAULT" --ssh-generate-key=ed25519 >/dev/null
   echo "generated '$TITLE' in 1Password vault $KEY_VAULT"
 fi
 
-mkdir -p "$HOME/.ssh" "$HOME/.config/bn"
-chmod 700 "$HOME/.ssh"
 op read "op://$KEY_VAULT/$TITLE/public key" > "$PUB"
 chmod 644 "$PUB"
 KEY=$(cut -d' ' -f1,2 "$PUB")
@@ -124,7 +156,7 @@ touch "$SSH_CONFIG"; chmod 600 "$SSH_CONFIG"
 tmp=$(mktemp)
 {
   echo "$MARK_BEGIN"
-  if [ "$KEY_VAULT" = "$SIGN_VAULT" ]; then
+  if [ "$KEY_VAULT" = "$AGENT_VAULT" ]; then
     echo "Match originalhost $ALIAS,$HOMELAB_HOSTS exec \"$HOME/.bin/opa-agent\""
   else
     echo "Match originalhost $HOMELAB_HOSTS exec \"$HOME/.bin/opa-agent\""
@@ -151,9 +183,6 @@ greeting() {
     sed -n 's/^Hi \([^!]*\)!.*/\1/p' || true
 }
 
-# gh adds the keys when it is signed in as eduuh; otherwise they are added by hand.
-gh_is_account() { command -v gh >/dev/null && [ "$(gh api user -q .login 2>/dev/null)" = "$ACCOUNT" ]; }
-
 who=$(greeting)
 if [ "$who" != "$ACCOUNT" ] && gh_is_account &&
    gh ssh-key add "$PUB" --type authentication --title "1Password: $TITLE" >/dev/null 2>&1; then
@@ -177,43 +206,4 @@ else
   echo "Auth key not on $ACCOUNT yet (ssh says: '${who:-no greeting}'). Add it at"
   echo "  https://github.com/settings/ssh/new  (Key type: Authentication), then re-run:"
   echo; cat "$PUB"; echo
-fi
-
-# Commit signing, with its own key (see the header). Local signing works whether or not
-# GitHub knows the key; GitHub needs it as a *signing* key to show commits as Verified.
-if ! op item get "$SIGN_TITLE" --vault "$SIGN_VAULT" >/dev/null 2>&1; then
-  op item create --category=ssh --title="$SIGN_TITLE" --vault="$SIGN_VAULT" --ssh-generate-key=ed25519 >/dev/null
-  echo "generated '$SIGN_TITLE' in 1Password vault $SIGN_VAULT"
-fi
-# by id: op:// references cannot contain the "(" in the title
-SIGN_ID=$(op item get "$SIGN_TITLE" --vault "$SIGN_VAULT" --format json | jq -r .id)
-op read "op://$SIGN_VAULT/$SIGN_ID/public key" > "$SIGN_PUB"
-chmod 644 "$SIGN_PUB"
-SIGN_KEY=$(cut -d' ' -f1,2 "$SIGN_PUB")
-
-grep -qxF "$EMAIL namespaces=\"git\" $SIGN_KEY" "$ALLOWED_SIGNERS" 2>/dev/null ||
-  echo "$EMAIL namespaces=\"git\" $SIGN_KEY" >> "$ALLOWED_SIGNERS"
-cat > "$SIGN_INCLUDE" <<EOF
-[user]
-	signingkey = key::$SIGN_KEY
-[gpg]
-	format = ssh
-[gpg "ssh"]
-	program = $HOME/.bin/git-sign
-	allowedSignersFile = $ALLOWED_SIGNERS
-[commit]
-	gpgsign = true
-[tag]
-	gpgsign = true
-EOF
-echo "OK: git signs commits and tags with '$SIGN_TITLE' (no prompt once opa has a token)"
-
-if gh_is_account && gh api user/ssh_signing_keys --jq '.[].key' 2>/dev/null | grep -qxF "$SIGN_KEY"; then
-  :
-elif gh_is_account && gh ssh-key add "$SIGN_PUB" --type signing --title "1Password: $SIGN_TITLE" >/dev/null 2>&1; then
-  echo "added the signing key to github.com/$ACCOUNT"
-else
-  echo "Signing key not on GitHub yet, so commits won't show Verified. Either run"
-  echo "  gh auth refresh -h github.com -s admin:ssh_signing_key && gh-ssh-eduuh"
-  echo "or add $SIGN_PUB at https://github.com/settings/ssh/new (Key type: Signing)."
 fi
