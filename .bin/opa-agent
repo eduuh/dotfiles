@@ -2,7 +2,8 @@
 # opa-agent - an ssh-agent holding the SSH keys agents may use, so ssh and git never prompt.
 #
 #   opa-agent            make sure the keys are loaded (used by ssh's `Match exec`)
-#   opa-agent --reload   read them again, after adding or rotating a key in 1Password
+#   opa-agent --reload   read them again, after adding or rotating a key in 1Password; when opa
+#                        cannot (rate limit, no token), through the app with its approval
 #
 # Loads every SSH Key item in the vaults below through opa, once per boot. The keys stay in
 # the agent's memory and never touch disk; only the socket is a file. Fails when there is no
@@ -11,29 +12,61 @@ set -euo pipefail
 
 vaults=(homelab-ops agent-dev)
 export SSH_AUTH_SOCK="$HOME/.ssh/opa-agent.sock"
+state="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
+failed="$state/opa-agent.failed"
 
-rc=0
-ssh-add -l >/dev/null 2>&1 || rc=$?   # 0 loaded, 1 empty, 2 no agent
-[ "$rc" = 0 ] && [ "${1:-}" != --reload ] && exit 0
+agent_rc() { local rc=0; ssh-add -l >/dev/null 2>&1 || rc=$?; echo "$rc"; }   # 0 loaded, 1 empty, 2 no agent
 
-refs=$(for v in "${vaults[@]}"; do
-  opa item list --vault "$v" --categories "SSH Key" --format json |
-    jq -r '.[] | "op://\(.vault.id)/\(.id)/private key?ssh-format=openssh"'
-done)
-[ -n "$refs" ] || { echo "opa-agent: no SSH keys found" >&2; exit 1; }
-
-if [ "$rc" = 2 ]; then
-  rm -f "$SSH_AUTH_SOCK"
-  (umask 077 && ssh-agent -a "$SSH_AUTH_SOCK" >/dev/null)
+if [ "${1:-}" != --reload ]; then
+  [ "$(agent_rc)" != 0 ] || exit 0
+  # Every caller retries, and the quota (1000 requests a day) is shared by the whole 1Password
+  # account: after a failure, leave it alone for a while.
+  [ -z "$(find "$failed" -mmin -10 2>/dev/null)" ] || exit 1
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>"$state/opa-agent.lock"
+    flock 9
+    [ "$(agent_rc)" != 0 ] || exit 0
+  fi
 fi
-ssh-add -qD 2>/dev/null
 
-pids=()
-while IFS= read -r ref; do
-  (opa read "$ref" | ssh-add -q - 2>/dev/null) </dev/null &
-  pids+=($!)
-done <<< "$refs"
-failed=0
-for p in "${pids[@]}"; do wait "$p" || failed=1; done
-# A partial set would look loaded until the next boot.
-[ "$failed" = 0 ] || { ssh-add -qD 2>/dev/null; echo "opa-agent: could not load every key" >&2; exit 1; }
+# Read everything before touching the agent: a failed reload must not drop working keys.
+keys=()
+read_keys() {
+  local op=$1 v refs ref key
+  keys=()
+  for v in "${vaults[@]}"; do
+    refs=$("$op" item list --vault "$v" --categories "SSH Key" --format json |
+      jq -r '.[] | "op://\(.vault.id)/\(.id)/private key?ssh-format=openssh"') || return 1
+    while IFS= read -r ref; do
+      [ -n "$ref" ] || continue
+      key=$("$op" read "$ref" </dev/null) || return 1
+      keys+=("$key")
+    done <<< "$refs"
+  done
+  [ "${#keys[@]}" -gt 0 ]
+}
+
+if ! read_keys opa && ! { [ "${1:-}" = --reload ] && read_keys op; }; then
+  touch "$failed"
+  echo "opa-agent: could not read the SSH keys from 1Password" >&2
+  exit 1
+fi
+
+if [ "$(agent_rc)" = 2 ]; then
+  rm -f "$SSH_AUTH_SOCK"
+  # Its own unit: started inside a caller's service, the agent would die with that service.
+  if systemd-run --user --quiet --collect --unit=opa-agent --property=UMask=0077 \
+      ssh-agent -D -a "$SSH_AUTH_SOCK" 2>/dev/null; then
+    for _ in {1..50}; do [ -S "$SSH_AUTH_SOCK" ] && break; sleep 0.1; done
+  else
+    (umask 077 && ssh-agent -a "$SSH_AUTH_SOCK" >/dev/null 9>&-)
+  fi
+fi
+
+ssh-add -qD 2>/dev/null
+for key in "${keys[@]}"; do
+  # A partial set would look loaded until the next boot.
+  printf '%s\n' "$key" | ssh-add -q - 2>/dev/null ||
+    { ssh-add -qD 2>/dev/null; touch "$failed"; echo "opa-agent: could not load every key" >&2; exit 1; }
+done
+rm -f "$failed"

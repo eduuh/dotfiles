@@ -194,8 +194,9 @@ It creates the `GitHub eduuh` SSH key item in vault `agent-dev` the first
 time, and reuses it on every later machine. `opa-agent` loads that key, the
 signing key and the homelab device keys into memory once per boot, so using
 them never prompts, also on a machine you reach remotely. Run
-`opa-agent --reload` after changing a key. Keys in your Personal (or Private)
-vault still ask for approval. The script writes only per-machine files:
+`opa-agent --reload` after changing a key, or when 1Password's daily request limit
+(`opa service-account ratelimit`) is used up: it then asks for one approval in the
+app. Keys in your Personal (or Private) vault still ask for approval every time. The script writes only per-machine files:
 
 - `~/.ssh/config`: a `github-eduuh` host, and `opa-agent` for it and the
   homelab devices, with the 1Password agent as fallback
